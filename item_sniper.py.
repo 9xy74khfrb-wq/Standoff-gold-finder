@@ -1,181 +1,4 @@
 
-import logging
-import re
-import statistics
-from difflib import SequenceMatcher
-from urllib.parse import urljoin, urlparse
-
-import requests
-from bs4 import BeautifulSoup
-
-
-CATEGORY_URL = "https://funpay.com/lots/455/"
-
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/130.0.0.0 Safari/537.36"
-    ),
-    "Accept": (
-        "text/html,application/xhtml+xml,application/xml;q=0.9,"
-        "image/avif,image/webp,*/*;q=0.8"
-    ),
-    "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
-    "Cache-Control": "no-cache",
-}
-
-logger = logging.getLogger(__name__)
-
-ALLOWED_HOSTS = {"funpay.com", "www.funpay.com"}
-
-CARD_SELECTORS = [
-    "a.tc-item",
-    ".tc-item",
-    "a[class*='tc-item']",
-    "[class*='tc-item']",
-]
-
-TITLE_SELECTORS = [
-    ".tc-desc-text",
-    ".tc-item-title",
-    ".tc-title",
-    "[class*='desc-text']",
-    "[class*='item-title']",
-]
-
-PRICE_SELECTORS = [
-    ".tc-price",
-    "[class*='tc-price']",
-    "[class*='price']",
-]
-
-
-def normalize_name(name):
-    name = str(name or "").lower().strip()
-    name = name.replace("ё", "е")
-    name = re.sub(r"[^\w\s]", " ", name)
-    name = re.sub(r"\s+", " ", name)
-    return name.strip()
-
-
-def similar_names(first, second):
-    a = normalize_name(first)
-    b = normalize_name(second)
-
-    if not a or not b:
-        return 0.0
-
-    return SequenceMatcher(None, a, b).ratio()
-
-
-def parse_price(text):
-    if not text:
-        return None
-
-    text = (
-        str(text)
-        .replace("\xa0", " ")
-        .replace("\u202f", " ")
-        .strip()
-    )
-
-    match = re.search(r"\d[\d\s]*(?:[,.]\d{1,2})?", text)
-
-    if not match:
-        return None
-
-    value = match.group()
-    value = value.replace(" ", "").replace(",", ".")
-
-    try:
-        price = float(value)
-        return price if price > 0 else None
-    except ValueError:
-        return None
-
-
-def get_first_element(parent, selectors):
-    for selector in selectors:
-        element = parent.select_one(selector)
-        if element:
-            return element
-
-    return None
-
-
-def extract_title(card):
-    element = get_first_element(card, TITLE_SELECTORS)
-
-    if element:
-        title = element.get_text(" ", strip=True)
-        if title:
-            return title
-
-    # Запасной вариант: название может находиться в атрибуте
-    for attribute in ("title", "aria-label"):
-        value = card.get(attribute)
-        if value and len(value.strip()) > 2:
-            return value.strip()
-
-    return None
-
-
-def extract_price(card):
-    element = get_first_element(card, PRICE_SELECTORS)
-
-    if not element:
-        return None, ""
-
-    price_text = element.get_text(" ", strip=True)
-
-    # Иногда цена лежит во вложенном элементе
-    if not price_text:
-        price_text = element.get("title", "")
-
-    price = parse_price(price_text)
-
-    return price, price_text
-
-
-def get_offer_link(card):
-    href = card.get("href")
-
-    if not href:
-        link_element = card.select_one("a[href]")
-        if link_element:
-            href = link_element.get("href")
-
-    if not href:
-        return None
-
-    link = urljoin(CATEGORY_URL, href)
-    parsed = urlparse(link)
-
-    if parsed.scheme not in ("http", "https"):
-        return None
-
-    if parsed.netloc.lower() not in ALLOWED_HOSTS:
-        return None
-
-    return link
-
-
-def find_cards(soup):
-    for selector in CARD_SELECTORS:
-        cards = soup.select(selector)
-
-        if cards:
-            logger.info(
-                "Карточки найдены селектором %s: %s",
-                selector,
-                len(cards),
-            )
-            return cards, selector
-
-    return [], None
-
-
 def fetch_item_offers():
     session = requests.Session()
     session.headers.update(HEADERS)
@@ -188,6 +11,7 @@ def fetch_item_offers():
 
     logger.info("FunPay HTTP: %s", response.status_code)
     logger.info("FunPay URL: %s", response.url)
+    logger.info("Размер HTML: %s", len(response.text))
 
     response.raise_for_status()
 
@@ -195,7 +19,7 @@ def fetch_item_offers():
 
     if final_host not in ALLOWED_HOSTS:
         raise RuntimeError(
-            "FunPay перенаправил на неожиданный адрес: "
+            "Неожиданный адрес после перенаправления: "
             + response.url
         )
 
@@ -203,36 +27,32 @@ def fetch_item_offers():
 
     page_title = (
         soup.title.get_text(" ", strip=True)
-        if soup.title
-        else "Заголовок отсутствует"
+        if soup.title else "Заголовок отсутствует"
     )
 
     logger.info("Заголовок страницы: %s", page_title)
 
-    cards, used_selector = find_cards(soup)
+    logger.info(
+        "Элементов tc-item: %s",
+        len(soup.select("[class*='tc-item']"))
+    )
 
-    if not cards:
-        logger.warning(
-            "Карточки не найдены. "
-            "Проверьте HTML страницы FunPay."
-        )
-        logger.warning(
-            "Размер HTML: %s символов",
-            len(response.text),
-        )
-        logger.warning(
-            "Найдено элементов с классом tc-item: %s",
-            len(soup.select("[class*='tc-item']")),
-        )
-        logger.warning(
-            "Найдено элементов с классом tc-price: %s",
-            len(soup.select("[class*='tc-price']")),
-        )
+    logger.info(
+        "Элементов tc-price: %s",
+        len(soup.select("[class*='tc-price']"))
+    )
 
-        return []
+    logger.info(
+        "Элементов tc-desc-text: %s",
+        len(soup.select(".tc-desc-text"))
+    )
+
+    cards, selector = find_cards(soup)
+
+    logger.info("Выбранный селектор: %s", selector)
+    logger.info("Карточек найдено: %s", len(cards))
 
     offers = []
-    skipped = 0
 
     for card in cards:
         title = extract_title(card)
@@ -240,7 +60,6 @@ def fetch_item_offers():
         link = get_offer_link(card)
 
         if not title or price is None or not link:
-            skipped += 1
             continue
 
         currency = (
@@ -262,97 +81,6 @@ def fetch_item_offers():
             "link": link,
         })
 
-    logger.info("Использован селектор: %s", used_selector)
-    logger.info("Всего карточек: %s", len(cards))
     logger.info("Объявлений обработано: %s", len(offers))
-    logger.info("Пропущено карточек: %s", skipped)
 
     return offers
-
-
-def find_similar_groups(offers, threshold=0.82):
-    groups = []
-
-    for offer in offers:
-        placed = False
-
-        for group in groups:
-            similarity = similar_names(
-                offer["title"],
-                group[0]["title"],
-            )
-
-            if similarity >= threshold:
-                group.append(offer)
-                placed = True
-                break
-
-        if not placed:
-            groups.append([offer])
-
-    return groups
-
-
-def find_deals(offers, discount=0.20):
-    ruble_offers = [
-        offer
-        for offer in offers
-        if offer["currency"] == "RUB"
-    ]
-
-    groups = find_similar_groups(ruble_offers)
-    deals = []
-
-    for group in groups:
-        if len(group) < 2:
-            continue
-
-        prices = [item["price"] for item in group]
-
-        median_price = statistics.median(prices)
-
-        if median_price <= 0:
-            continue
-
-        for offer in group:
-            if offer["price"] <= median_price * (1 - discount):
-                result = dict(offer)
-
-                result["market_median"] = round(
-                    median_price,
-                    2,
-                )
-
-                result["discount_percent"] = round(
-                    (1 - offer["price"] / median_price) * 100,
-                    1,
-                )
-
-                deals.append(result)
-
-    return sorted(
-        deals,
-        key=lambda item: item["discount_percent"],
-        reverse=True,
-    )
-
-
-def scan_market(discount=0.20):
-    offers = fetch_item_offers()
-
-    deals = find_deals(
-        offers,
-        discount=discount,
-    )
-
-    logger.info(
-        "Сканирование завершено. Объявлений: %s, "
-        "возможных выгодных предложений: %s",
-        len(offers),
-        len(deals),
-    )
-
-    return {
-        "total": len(offers),
-        "deals": deals,
-    }
