@@ -1,0 +1,194 @@
+
+import logging
+import re
+from difflib import SequenceMatcher
+from urllib.parse import urljoin, urlparse
+
+import requests
+from bs4 import BeautifulSoup
+
+CATEGORY_URL = "https://funpay.com/lots/455/"
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
+    "Accept-Language": "ru-RU,ru;q=0.9",
+}
+
+logger = logging.getLogger(__name__)
+
+
+def normalize_name(name):
+    """Приводит название предмета к единому виду."""
+    name = str(name or "").lower().strip()
+    name = re.sub(r"[^\w\s]", " ", name)
+    name = re.sub(r"\s+", " ", name)
+    return name.strip()
+
+
+def similar_names(first, second):
+    """Оценивает сходство двух названий от 0 до 1."""
+    a = normalize_name(first)
+    b = normalize_name(second)
+
+    if not a or not b:
+        return 0.0
+
+    return SequenceMatcher(None, a, b).ratio()
+
+
+def parse_price(text):
+    if not text:
+        return None
+
+    text = text.replace("\xa0", " ").strip()
+    match = re.search(r"\d[\d\s]*(?:[,.]\d+)?", text)
+
+    if not match:
+        return None
+
+    try:
+        return float(
+            match.group().replace(" ", "").replace(",", ".")
+        )
+    except ValueError:
+        return None
+
+
+def fetch_item_offers():
+    """Получает объявления с публичной страницы FunPay."""
+    response = requests.get(
+        CATEGORY_URL,
+        headers=HEADERS,
+        timeout=25,
+    )
+
+    logger.info("FunPay HTTP: %s", response.status_code)
+    response.raise_for_status()
+
+    host = urlparse(response.url).netloc.lower()
+    if host not in ("funpay.com", "www.funpay.com"):
+        raise RuntimeError("FunPay перенаправил на неожиданный адрес")
+
+    soup = BeautifulSoup(response.text, "html.parser")
+    cards = soup.select("a.tc-item")
+
+    logger.info("Найдено карточек: %s", len(cards))
+
+    offers = []
+
+    for card in cards:
+        title_element = (
+            card.select_one(".tc-desc-text")
+            or card.select_one(".tc-item-title")
+        )
+        price_element = card.select_one(".tc-price")
+
+        if not title_element or not price_element:
+            continue
+
+        title = title_element.get_text(" ", strip=True)
+        price_text = price_element.get_text(" ", strip=True)
+        price = parse_price(price_text)
+
+        if not title or price is None:
+            continue
+
+        href = card.get("href")
+        if not href:
+            continue
+
+        link = urljoin(CATEGORY_URL, href)
+        parsed = urlparse(link)
+
+        if parsed.netloc.lower() not in (
+            "funpay.com", "www.funpay.com"
+        ):
+            continue
+
+        offers.append({
+            "id": link,
+            "title": title,
+            "normalized_title": normalize_name(title),
+            "price": price,
+            "currency": (
+                "RUB" if "₽" in price_text or "руб" in price_text.lower()
+                else "OTHER"
+            ),
+            "link": link,
+        })
+
+    return offers
+
+
+def find_similar_groups(offers, threshold=0.82):
+    """Группирует объявления с похожими названиями."""
+    groups = []
+
+    for offer in offers:
+        placed = False
+
+        for group in groups:
+            similarity = similar_names(
+                offer["title"],
+                group[0]["title"],
+            )
+
+            if similarity >= threshold:
+                group.append(offer)
+                placed = True
+                break
+
+        if not placed:
+            groups.append([offer])
+
+    return groups
+
+
+def find_deals(offers, discount=0.20):
+    """
+    Ищет объявления дешевле типичной цены похожих предложений.
+    Сравнивает только объявления в рублях.
+    """
+    ruble_offers = [
+        offer for offer in offers
+        if offer["currency"] == "RUB"
+    ]
+
+    groups = find_similar_groups(ruble_offers)
+    deals = []
+
+    for group in groups:
+        if len(group) < 2:
+            continue
+
+        prices = sorted(item["price"] for item in group)
+        middle = len(prices) // 2
+
+        if len(prices) % 2:
+            median = prices[middle]
+        else:
+            median = (prices[middle - 1] + prices[middle]) / 2
+
+        if median <= 0:
+            continue
+
+        for offer in group:
+            if offer["price"] <= median * (1 - discount):
+                result = dict(offer)
+                result["market_median"] = round(median, 2)
+                result["discount_percent"] = round(
+                    (1 - offer["price"] / median) * 100, 1
+                )
+                deals.append(result)
+
+    return sorted(deals, key=lambda item: item["discount_percent"], reverse=True)
+
+
+def scan_market(discount=0.20):
+    offers = fetch_item_offers()
+    deals = find_deals(offers, discount=discount)
+
+    return {
+        "total": len(offers),
+        "deals": deals,
+    }
