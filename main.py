@@ -32,8 +32,6 @@ from telegram.ext import (
 
 # ============================================================
 # STANDOFF 2 GOLD FINDER + ITEM SNIPER
-# Поиск публичных объявлений FunPay.
-# Покупка выполняется пользователем самостоятельно.
 # ============================================================
 
 logging.basicConfig(
@@ -867,17 +865,14 @@ def offer_message(
         heading = (
             "🔔 <b>ИЗМЕНЕНИЕ ЦЕНЫ ОБЪЯВЛЕНИЯ</b>"
         )
-
     elif recent:
         heading = (
             "🕑 <b>ОБЪЯВЛЕНИЕ ЗА ПОСЛЕДНИЕ 2 МИНУТЫ</b>"
         )
-
     elif number is not None:
         heading = (
             f"🆕 <b>ОБЪЯВЛЕНИЕ №{number}</b>"
         )
-
     else:
         heading = (
             "🪙 <b>НОВОЕ ОБЪЯВЛЕНИЕ FUNPAY</b>"
@@ -1015,10 +1010,12 @@ def parse_item_price(text):
     if not text:
         return None
 
-    text = text.replace(
-        "\xa0",
-        " ",
-    ).strip()
+    text = (
+        str(text)
+        .replace("\xa0", " ")
+        .replace("\u202f", " ")
+        .strip()
+    )
 
     match = re.search(
         r"\d[\d\s]*(?:[,.]\d+)?",
@@ -1034,7 +1031,6 @@ def parse_item_price(text):
             .replace(" ", "")
             .replace(",", ".")
         )
-
     except ValueError:
         return None
 
@@ -1043,20 +1039,37 @@ def fetch_item_offers():
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36"
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/130.0.0.0 Safari/537.36"
         ),
-        "Accept-Language": "ru-RU,ru;q=0.9",
+        "Accept": (
+            "text/html,application/xhtml+xml,"
+            "application/xml;q=0.9,*/*;q=0.8"
+        ),
+        "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8",
+        "Cache-Control": "no-cache",
     }
 
-    response = requests.get(
+    session = requests.Session()
+    session.headers.update(headers)
+
+    response = session.get(
         ITEM_CATEGORY_URL,
-        headers=headers,
-        timeout=25,
+        cookies={
+            "cy": "rub",
+            "locale": "ru",
+        },
+        timeout=30,
     )
 
     logger.info(
         "Снайпер FunPay HTTP: %s",
         response.status_code,
+    )
+
+    logger.info(
+        "Снайпер FunPay URL: %s",
+        response.url,
     )
 
     response.raise_for_status()
@@ -1071,6 +1084,11 @@ def fetch_item_offers():
             "FunPay перенаправил на неожиданный адрес."
         )
 
+    if not response.text.strip():
+        raise RuntimeError(
+            "FunPay вернул пустую HTML-страницу."
+        )
+
     soup = BeautifulSoup(
         response.text,
         "html.parser",
@@ -1083,49 +1101,114 @@ def fetch_item_offers():
         len(cards),
     )
 
+    if not cards:
+        logger.warning(
+            "Снайпер: карточки a.tc-item не найдены. "
+            "Размер HTML: %s",
+            len(response.text),
+        )
+
+        logger.warning(
+            "Начало HTML FunPay: %s",
+            response.text[:1000],
+        )
+
+        return []
+
     offers = []
+    skipped = {
+        "title": 0,
+        "price": 0,
+        "currency": 0,
+        "link": 0,
+        "duplicate": 0,
+    }
+
+    seen_links = set()
 
     for card in cards:
+        # Название: проверяем несколько возможных селекторов.
         title_element = (
             card.select_one(".tc-desc-text")
             or card.select_one(".tc-item-title")
+            or card.select_one(".tc-title")
+            or card.select_one("[class*='desc-text']")
+            or card.select_one("[class*='item-title']")
+            or card.select_one("[class*='title']")
         )
 
-        price_element = card.select_one(
-            ".tc-price"
-        )
+        title = ""
 
-        if not title_element or not price_element:
+        if title_element:
+            title = title_element.get_text(
+                " ",
+                strip=True,
+            )
+
+        if not title:
+            title = (
+                card.get("title")
+                or card.get("aria-label")
+                or ""
+            ).strip()
+
+        if not title:
+            skipped["title"] += 1
             continue
 
-        title = title_element.get_text(
-            " ",
-            strip=True,
+        # Цена: ищем стандартный блок и альтернативные классы.
+        price_element = (
+            card.select_one(".tc-price")
+            or card.select_one("[class*='tc-price']")
+            or card.select_one("[class*='price']")
         )
+
+        if not price_element:
+            skipped["price"] += 1
+            continue
 
         price_text = price_element.get_text(
             " ",
             strip=True,
         )
 
-        if not title:
+        if not price_text:
+            skipped["price"] += 1
             continue
 
-        if not (
+        normalized_price_text = (
+            price_text.lower()
+            .replace("\xa0", " ")
+            .replace("\u202f", " ")
+        )
+
+        # Не принимаем другие валюты за рубли.
+        has_other_currency = any(
+            symbol in normalized_price_text
+            for symbol in ("$", "€", "₴", "₸", "¥")
+        )
+
+        is_rub = (
             "₽" in price_text
-            or "руб" in price_text.lower()
-            or "rub" in price_text.lower()
-        ):
+            or "руб" in normalized_price_text
+            or "rub" in normalized_price_text
+        )
+
+        if has_other_currency or not is_rub:
+            skipped["currency"] += 1
             continue
 
         price = parse_item_price(price_text)
 
         if price is None or price <= 0:
+            skipped["price"] += 1
             continue
 
+        # Ссылка на объявление.
         href = card.get("href")
 
         if not href:
+            skipped["link"] += 1
             continue
 
         link = urljoin(
@@ -1140,16 +1223,52 @@ def fetch_item_offers():
             or parsed.netloc.lower()
             not in ("funpay.com", "www.funpay.com")
         ):
+            skipped["link"] += 1
+            continue
+
+        if link in seen_links:
+            skipped["duplicate"] += 1
+            continue
+
+        seen_links.add(link)
+
+        normalized_title = normalize_item_name(title)
+
+        if not normalized_title:
+            skipped["title"] += 1
             continue
 
         offers.append({
             "id": link,
             "title": title,
-            "normalized_title": normalize_item_name(title),
+            "normalized_title": normalized_title,
             "price": price,
             "link": link,
             "currency": "RUB",
         })
+
+    logger.info(
+        "Снайпер: обработано объявлений: %s",
+        len(offers),
+    )
+
+    logger.info(
+        "Снайпер: пропущено — название: %s, "
+        "цена: %s, валюта: %s, ссылка: %s, дубликаты: %s",
+        skipped["title"],
+        skipped["price"],
+        skipped["currency"],
+        skipped["link"],
+        skipped["duplicate"],
+    )
+
+    if not offers:
+        first_card = cards[0]
+
+        logger.warning(
+            "Снайпер: пример HTML первой карточки: %s",
+            str(first_card)[:2500],
+        )
 
     return offers
 
@@ -1278,8 +1397,7 @@ async def scan_items(
     if not offers:
         await update.message.reply_text(
             "Объявления не найдены.\n"
-            "Возможно, FunPay изменил структуру страницы "
-            "или временно не показывает карточки.",
+            "Подробности проверки записаны в лог GitHub Actions.",
             reply_markup=MAIN_MENU,
         )
 
