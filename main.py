@@ -1,3 +1,4 @@
+
 import os
 import re
 import html
@@ -51,7 +52,8 @@ DEFAULT_CHECK_INTERVAL = 15
 RECENT_SECONDS = 120
 
 ITEM_DISCOUNT = 0.20
-ITEM_SIMILARITY = 0.82
+ITEM_SIMILARITY = 0.58
+ITEM_MIN_GROUP = 3
 
 CHECK_INTERVALS = {
     3: "3 секунды",
@@ -975,21 +977,25 @@ async def send_search_results(message, user_id):
 # ============================================================
 
 def normalize_item_name(name):
-    name = str(name or "").lower().strip()
+    name = str(name or "").lower().replace("ё", "е")
 
-    name = re.sub(
-        r"[^\w\s]",
-        " ",
-        name,
-    )
+    name = re.sub(r"https?://\S+", " ", name)
+    name = re.sub(r"[^\w\s]", " ", name)
+    name = re.sub(r"\s+", " ", name).strip()
 
-    name = re.sub(
-        r"\s+",
-        " ",
-        name,
-    )
+    ignored = {
+        "продам", "продажа", "купить", "покупка",
+        "дешево", "скидка", "срочно", "обмен",
+        "отдам", "лот", "funpay", "продаю",
+        "аккаунт", "акк", "цена", "руб", "рублей",
+    }
 
-    return name.strip()
+    words = [
+        word for word in name.split()
+        if word not in ignored and len(word) > 1
+    ]
+
+    return " ".join(words)
 
 
 def item_name_similarity(first, second):
@@ -999,11 +1005,24 @@ def item_name_similarity(first, second):
     if not a or not b:
         return 0.0
 
-    return SequenceMatcher(
-        None,
-        a,
-        b,
-    ).ratio()
+    words_a = set(a.split())
+    words_b = set(b.split())
+
+    if not words_a or not words_b:
+        return 0.0
+
+    common = words_a & words_b
+    union = words_a | words_b
+
+    jaccard = len(common) / len(union)
+    sequence = SequenceMatcher(None, a, b).ratio()
+
+    score = 0.65 * jaccard + 0.35 * sequence
+
+    if not common:
+        score *= 0.5
+
+    return score
 
 
 def parse_item_price(text):
@@ -1127,7 +1146,6 @@ def fetch_item_offers():
     seen_links = set()
 
     for card in cards:
-        # Название: проверяем несколько возможных селекторов.
         title_element = (
             card.select_one(".tc-desc-text")
             or card.select_one(".tc-item-title")
@@ -1156,7 +1174,6 @@ def fetch_item_offers():
             skipped["title"] += 1
             continue
 
-        # Цена: ищем стандартный блок и альтернативные классы.
         price_element = (
             card.select_one(".tc-price")
             or card.select_one("[class*='tc-price']")
@@ -1182,7 +1199,6 @@ def fetch_item_offers():
             .replace("\u202f", " ")
         )
 
-        # Не принимаем другие валюты за рубли.
         has_other_currency = any(
             symbol in normalized_price_text
             for symbol in ("$", "€", "₴", "₸", "¥")
@@ -1204,7 +1220,6 @@ def fetch_item_offers():
             skipped["price"] += 1
             continue
 
-        # Ссылка на объявление.
         href = card.get("href")
 
         if not href:
@@ -1277,74 +1292,93 @@ def group_similar_item_offers(offers):
     groups = []
 
     for offer in offers:
-        placed = False
+        best_group = None
+        best_score = 0.0
 
         for group in groups:
-            similarity = item_name_similarity(
-                offer["title"],
-                group[0]["title"],
-            )
+            scores = [
+                item_name_similarity(
+                    offer["title"],
+                    member["title"],
+                )
+                for member in group
+            ]
 
-            if similarity >= ITEM_SIMILARITY:
-                group.append(offer)
-                placed = True
-                break
+            score = max(scores, default=0.0)
 
-        if not placed:
+            if score > best_score:
+                best_score = score
+                best_group = group
+
+        if (
+            best_group is not None
+            and best_score >= ITEM_SIMILARITY
+        ):
+            best_group.append(offer)
+        else:
             groups.append([offer])
 
     return groups
 
 
 def find_item_deals(offers):
-    groups = group_similar_item_offers(
-        offers
-    )
+    groups = group_similar_item_offers(offers)
 
     deals = []
+    suitable_groups = 0
 
     for group in groups:
-        if len(group) < 2:
+        if len(group) < ITEM_MIN_GROUP:
             continue
 
-        prices = sorted(
-            item["price"]
-            for item in group
-        )
-
-        middle = len(prices) // 2
-
-        if len(prices) % 2:
-            median = prices[middle]
-        else:
-            median = (
-                prices[middle - 1]
-                + prices[middle]
-            ) / 2
-
-        if median <= 0:
-            continue
+        suitable_groups += 1
 
         for offer in group:
-            if offer["price"] <= median * (
-                1 - ITEM_DISCOUNT
-            ):
+            peer_prices = [
+                item["price"]
+                for item in group
+                if item["id"] != offer["id"]
+                and item["price"] > 0
+            ]
+
+            if len(peer_prices) < ITEM_MIN_GROUP - 1:
+                continue
+
+            peer_prices.sort()
+            middle = len(peer_prices) // 2
+
+            if len(peer_prices) % 2:
+                median = peer_prices[middle]
+            else:
+                median = (
+                    peer_prices[middle - 1]
+                    + peer_prices[middle]
+                ) / 2
+
+            if median <= 0:
+                continue
+
+            discount = (
+                1 - offer["price"] / median
+            ) * 100
+
+            if discount >= ITEM_DISCOUNT * 100:
                 result = dict(offer)
-
-                result["market_median"] = round(
-                    median,
-                    2,
-                )
-
-                result["discount_percent"] = round(
-                    (
-                        1
-                        - offer["price"] / median
-                    ) * 100,
-                    1,
-                )
+                result["market_median"] = round(median, 2)
+                result["discount_percent"] = round(discount, 1)
+                result["similar_count"] = len(group)
 
                 deals.append(result)
+
+    logger.info(
+        "Снайпер: всего групп %d, "
+        "групп минимум из %d объявлений: %d, "
+        "выгодных объявлений: %d",
+        len(groups),
+        ITEM_MIN_GROUP,
+        suitable_groups,
+        len(deals),
+    )
 
     return sorted(
         deals,
@@ -1407,8 +1441,8 @@ async def scan_items(
         await update.message.reply_text(
             "🔎 Проверка завершена.\n"
             f"Карточек найдено: {len(offers)}\n"
-            "Пока не найдено объявлений дешевле похожих "
-            "предложений на 20% или больше.",
+            f"Пока нет объявлений дешевле похожих предложений "
+            f"на {int(ITEM_DISCOUNT * 100)}% или больше.",
             reply_markup=MAIN_MENU,
         )
 
@@ -1437,6 +1471,8 @@ async def scan_items(
             f"<b>{fmt(deal['market_median'])} ₽</b>\n"
             f"📉 Ниже медианы на: "
             f"<b>{deal['discount_percent']}%</b>\n"
+            f"🔍 Похожих объявлений: "
+            f"<b>{deal['similar_count']}</b>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "Проверь характеристики и описание объявления "
             "самостоятельно."
