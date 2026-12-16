@@ -1,4 +1,3 @@
-
 import os
 import re
 import html
@@ -103,7 +102,6 @@ SETTINGS_MENU = ReplyKeyboardMarkup(
         ["⬅️ Главное меню"],
     ],
     resize_keyboard=True,
-    is_persistent=True,
 )
 
 DURATION_MENU = ReplyKeyboardMarkup(
@@ -1373,7 +1371,7 @@ def find_item_deals(offers):
     logger.info(
         "Снайпер: всего групп %d, "
         "групп минимум из %d объявлений: %d, "
-        "выгодных объявлений: %d",
+            "выгодных объявлений: %d",
         len(groups),
         ITEM_MIN_GROUP,
         suitable_groups,
