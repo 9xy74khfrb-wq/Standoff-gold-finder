@@ -440,27 +440,26 @@ async def send_finance_outcome_question(bot, user_id, pending_id, offer_id, gold
 
 async def ask_finance_outcome(bot, user_id, offer):
     pending_id = create_finance_pending(user_id, offer)
-    prompt = await bot.send_message(
+    offer_id = str(offer.get("id", ""))
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("✅ Успешно", callback_data=f"finout:{pending_id}:success"),
+            InlineKeyboardButton("➖ Нейтрально", callback_data=f"finout:{pending_id}:neutral"),
+        ],
+        [
+            InlineKeyboardButton("↩️ Возврат", callback_data=f"finout:{pending_id}:refund"),
+        ],
+    ])
+    await bot.send_message(
         chat_id=user_id,
         text=(
-            "🪙 <b>Сколько Gold ты купил?</b>\\n"
-            "Введи количество вручную числом. Можно использовать дробное значение."
+            "💰 <b>Как прошла сделка?</b>\\n"
+            f"Объявление: <code>{safe(offer_id)}</code>\\n\\n"
+            "Выбери результат сделки:"
         ),
         parse_mode=ParseMode.HTML,
-        reply_markup=ForceReply(
-            selective=True,
-            input_field_placeholder="Количество Gold",
-        ),
+        reply_markup=keyboard,
     )
-    # Используем существующее поле ожидания ответа, не меняя схему БД.
-    with db_connect() as db:
-        db.execute(
-            """
-            UPDATE finance_pending SET expense_prompt_message_id=?
-            WHERE id=? AND user_id=?
-            """,
-            (prompt.message_id, pending_id, user_id),
-        )
 
 
 def finance_period_clause(period):
@@ -591,61 +590,37 @@ async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if value not in {"success", "neutral", "refund"}:
             await query.answer("Некорректный вариант.", show_alert=True)
             return
-        if value in {"neutral", "refund"}:
-            # Для нейтрального исхода и возврата завершаем опрос сразу:
-            # не спрашиваем комиссию и расходы, но сохраняем сам результат.
-            with db_connect() as db:
-                pending = db.execute(
-                    """
-                    SELECT offer_id, gold_amount FROM finance_pending
-                    WHERE id=? AND user_id=? AND outcome IS NULL
-                    """,
-                    (pending_id, user_id),
-                ).fetchone()
-                if not pending:
-                    await query.answer("Эта анкета уже заполнена или устарела.", show_alert=True)
-                    return
-                db.execute(
-                    """
-                    INSERT INTO finance_deals
-                    (user_id, offer_id, gold_amount, outcome, commission_covered,
-                     expense, revenue, profit)
-                    VALUES (?, ?, ?, ?, 0, 0, 0, 0)
-                    """,
-                    (user_id, pending[0], pending[1], value),
-                )
-                db.execute(
-                    "DELETE FROM finance_pending WHERE id=? AND user_id=?",
-                    (pending_id, user_id),
-                )
-            await query.answer()
-            if value == "refund":
-                confirmation = "↩️ Возврат записан в учёт. Дополнительный опрос завершён."
-            else:
-                confirmation = "➖ Нейтральная сделка записана в учёт. Дополнительный опрос завершён."
-            await query.message.reply_text(confirmation)
-            return
 
         with db_connect() as db:
-            cursor = db.execute(
+            updated = db.execute(
                 """
                 UPDATE finance_pending SET outcome=?
                 WHERE id=? AND user_id=? AND outcome IS NULL
                 """,
                 (value, pending_id, user_id),
             )
-        if cursor.rowcount != 1:
+        if updated.rowcount != 1:
             await query.answer("Эта анкета уже заполнена или устарела.", show_alert=True)
             return
+
         await query.answer()
-        keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("Да, продавец", callback_data=f"finfee:{pending_id}:yes"),
-            InlineKeyboardButton("Нет, сам", callback_data=f"finfee:{pending_id}:no"),
-        ]])
-        await query.message.reply_text(
-            "Кто оплатил комиссию FunPay?",
-            reply_markup=keyboard,
+        prompt = await query.message.reply_text(
+            "🪙 <b>Сколько Gold ты купил?</b>\\n"
+            "Введи количество вручную числом. Можно использовать дробное значение.",
+            parse_mode=ParseMode.HTML,
+            reply_markup=ForceReply(
+                selective=True,
+                input_field_placeholder="Количество Gold",
+            ),
         )
+        with db_connect() as db:
+            db.execute(
+                """
+                UPDATE finance_pending SET expense_prompt_message_id=?
+                WHERE id=? AND user_id=?
+                """,
+                (prompt.message_id, pending_id, user_id),
+            )
         return
 
     if action == "finfee":
@@ -712,8 +687,8 @@ async def handle_finance_gold_amount(update: Update, context: ContextTypes.DEFAU
         if message.reply_to_message:
             pending = db.execute(
                 """
-                SELECT id, offer_id FROM finance_pending
-                WHERE user_id=? AND outcome IS NULL
+                SELECT id, offer_id, outcome FROM finance_pending
+                WHERE user_id=? AND outcome IS NOT NULL
                   AND commission_covered IS NULL
                   AND expense_prompt_message_id=?
                 """,
@@ -723,8 +698,8 @@ async def handle_finance_gold_amount(update: Update, context: ContextTypes.DEFAU
         if not pending:
             pending = db.execute(
                 """
-                SELECT id, offer_id FROM finance_pending
-                WHERE user_id=? AND outcome IS NULL
+                SELECT id, offer_id, outcome FROM finance_pending
+                WHERE user_id=? AND outcome IS NOT NULL
                   AND commission_covered IS NULL
                   AND expense_prompt_message_id IS NOT NULL
                 ORDER BY id DESC LIMIT 1
@@ -735,21 +710,47 @@ async def handle_finance_gold_amount(update: Update, context: ContextTypes.DEFAU
         if not pending:
             return False
 
-        pending_id, offer_id = pending
+        pending_id, offer_id, outcome = pending
         updated = db.execute(
             """
             UPDATE finance_pending
             SET gold_amount=?, expense_prompt_message_id=NULL
-            WHERE id=? AND user_id=? AND outcome IS NULL
+            WHERE id=? AND user_id=? AND outcome IS NOT NULL
             """,
             (gold_amount, pending_id, user_id),
         )
         if updated.rowcount != 1:
             return False
 
-    await send_finance_outcome_question(
-        context.bot, user_id, pending_id, offer_id, gold_amount
-    )
+        if outcome in {"neutral", "refund"}:
+            db.execute(
+                """
+                INSERT INTO finance_deals
+                (user_id, offer_id, gold_amount, outcome, commission_covered,
+                 expense, revenue, profit)
+                VALUES (?, ?, ?, ?, 0, 0, 0, 0)
+                """,
+                (user_id, offer_id, gold_amount, outcome),
+            )
+            db.execute(
+                "DELETE FROM finance_pending WHERE id=? AND user_id=?",
+                (pending_id, user_id),
+            )
+            confirmation = (
+                "↩️ Возврат записан в учёт."
+                if outcome == "refund"
+                else "➖ Нейтральная сделка записана в учёт."
+            )
+            await message.reply_text(confirmation, reply_markup=MAIN_MENU)
+        else:
+            keyboard = InlineKeyboardMarkup([[
+                InlineKeyboardButton("Да, продавец", callback_data=f"finfee:{pending_id}:yes"),
+                InlineKeyboardButton("Нет, сам", callback_data=f"finfee:{pending_id}:no"),
+            ]])
+            await message.reply_text(
+                "Кто оплатил комиссию FunPay?",
+                reply_markup=keyboard,
+            )
     return True
 
 
