@@ -25,6 +25,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Restore financial database
+        run: |
+          git fetch origin bot-data:refs/remotes/origin/bot-data || true
+
+          if git cat-file -e origin/bot-data:settings.db 2>/dev/null; then
+            git show origin/bot-data:settings.db > settings.db
+            echo "Database restored"
+          else
+            echo "No previous database, creating a new one"
+          fi
+
       - name: Install dependencies
         run: pip install -r requirements.txt
 
@@ -32,19 +43,40 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           OWNER_ID: ${{ secrets.OWNER_ID }}
-        run: python -u main.py
+        run: timeout --signal=INT --kill-after=30s 345m python -u main.py
 
       - name: Save financial database
         if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -f settings.db ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -f settings.db
-            if ! git diff --cached --quiet; then
-              git commit -m "Save bot financial database"
-              git push
-            fi
+          if [ ! -f settings.db ]; then
+            echo "Database not found"
+            exit 1
+          fi
+
+          mkdir -p /tmp/dbrepo
+          cd /tmp/dbrepo
+
+          git init -b bot-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          git fetch origin bot-data:refs/remotes/origin/bot-data || true
+
+          if git show-ref --verify --quiet refs/remotes/origin/bot-data; then
+            git reset --hard origin/bot-data
+          fi
+
+          cp "$GITHUB_WORKSPACE/settings.db" settings.db
+
+          git add settings.db
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Update financial database"
+            git push origin HEAD:bot-data
           else
-            echo "settings.db not found"
+            echo "Database unchanged"
           fi
