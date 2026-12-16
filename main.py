@@ -415,8 +415,7 @@ def create_finance_pending(user_id, offer):
         return cursor.lastrowid
 
 
-async def ask_finance_outcome(bot, user_id, offer):
-    pending_id = create_finance_pending(user_id, offer)
+async def send_finance_outcome_question(bot, user_id, pending_id, offer_id, gold_amount):
     keyboard = InlineKeyboardMarkup([
         [
             InlineKeyboardButton("✅ Успешная", callback_data=f"finout:{pending_id}:success"),
@@ -429,14 +428,39 @@ async def ask_finance_outcome(bot, user_id, offer):
     await bot.send_message(
         chat_id=user_id,
         text=(
-            "💰 <b>Финансовый учёт сделки</b>\n"
-            f"Объявление: <code>{safe(offer.get('id', ''))}</code>\n"
-            f"Количество: <b>{float(offer['amount']):g} Gold</b>\n\n"
+            "💰 <b>Финансовый учёт сделки</b>\\n"
+            f"Объявление: <code>{safe(offer_id)}</code>\\n"
+            f"Куплено: <b>{gold_amount:g} Gold</b>\\n\\n"
             "Чем закончилась эта покупка?"
         ),
         parse_mode=ParseMode.HTML,
         reply_markup=keyboard,
     )
+
+
+async def ask_finance_outcome(bot, user_id, offer):
+    pending_id = create_finance_pending(user_id, offer)
+    prompt = await bot.send_message(
+        chat_id=user_id,
+        text=(
+            "🪙 <b>Сколько Gold ты купил?</b>\\n"
+            "Введи количество вручную числом. Можно использовать дробное значение."
+        ),
+        parse_mode=ParseMode.HTML,
+        reply_markup=ForceReply(
+            selective=True,
+            input_field_placeholder="Количество Gold",
+        ),
+    )
+    # Используем существующее поле ожидания ответа, не меняя схему БД.
+    with db_connect() as db:
+        db.execute(
+            """
+            UPDATE finance_pending SET expense_prompt_message_id=?
+            WHERE id=? AND user_id=?
+            """,
+            (prompt.message_id, pending_id, user_id),
+        )
 
 
 def finance_period_clause(period):
@@ -595,9 +619,6 @@ async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     (pending_id, user_id),
                 )
             await query.answer()
-            # Закрываем исходные кнопки, чтобы опрос визуально завершился
-            # и пользователь не мог повторно выбрать исход.
-            await query.edit_message_reply_markup(reply_markup=None)
             if value == "refund":
                 confirmation = "↩️ Возврат записан в учёт. Дополнительный опрос завершён."
             else:
@@ -670,6 +691,66 @@ async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 (prompt.message_id, pending_id, user_id),
             )
         return
+
+
+async def handle_finance_gold_amount(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.message
+    if not message or not message.text:
+        return False
+
+    user_id = update.effective_user.id
+    raw = message.text.strip().replace(",", ".").replace(" ", "")
+    try:
+        gold_amount = float(raw)
+        if not (gold_amount > 0 and gold_amount < float("inf")):
+            raise ValueError
+    except ValueError:
+        return False
+
+    with db_connect() as db:
+        pending = None
+        if message.reply_to_message:
+            pending = db.execute(
+                """
+                SELECT id, offer_id FROM finance_pending
+                WHERE user_id=? AND outcome IS NULL
+                  AND commission_covered IS NULL
+                  AND expense_prompt_message_id=?
+                """,
+                (user_id, message.reply_to_message.message_id),
+            ).fetchone()
+
+        if not pending:
+            pending = db.execute(
+                """
+                SELECT id, offer_id FROM finance_pending
+                WHERE user_id=? AND outcome IS NULL
+                  AND commission_covered IS NULL
+                  AND expense_prompt_message_id IS NOT NULL
+                ORDER BY id DESC LIMIT 1
+                """,
+                (user_id,),
+            ).fetchone()
+
+        if not pending:
+            return False
+
+        pending_id, offer_id = pending
+        updated = db.execute(
+            """
+            UPDATE finance_pending
+            SET gold_amount=?, expense_prompt_message_id=NULL
+            WHERE id=? AND user_id=? AND outcome IS NULL
+            """,
+            (gold_amount, pending_id, user_id),
+        )
+        if updated.rowcount != 1:
+            return False
+
+    await send_finance_outcome_question(
+        context.bot, user_id, pending_id, offer_id, gold_amount
+    )
+    return True
 
 
 async def handle_finance_expense(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2846,6 +2927,9 @@ async def handle_text(
         return
 
     text_value = update.message.text.strip()
+
+    if await handle_finance_gold_amount(update, context):
+        return
 
     if await handle_finance_expense(update, context):
         return
