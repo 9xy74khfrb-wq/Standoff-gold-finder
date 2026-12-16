@@ -230,6 +230,15 @@ def init_db():
             )
         """)
 
+        # Пересчитываем сохранённую прибыль успешных сделок с финальным вычетом 3%.
+        # Формула основана на выручке и расходах, поэтому повторные запуски не
+        # применяют скидку повторно.
+        db.execute("""
+            UPDATE finance_deals
+            SET profit = (revenue - expense) * 0.97
+            WHERE outcome = 'success'
+        """)
+
         # Обновляем только старые значения по умолчанию, не трогая настройки пользователя.
         db.execute("UPDATE settings SET min_price=0.01 WHERE min_price=0.10")
         db.execute("UPDATE settings SET max_price=0.38 WHERE max_price=0.50")
@@ -804,7 +813,8 @@ async def handle_finance_expense(update: Update, context: ContextTypes.DEFAULT_T
     pending_id, offer_id, gold_amount, outcome, covered = pending
     remaining_gold = gold_amount * (0.8 if covered else 0.64)
     revenue = remaining_gold * GOLD_SELL_RATE
-    profit = revenue - expense
+    preliminary_profit = revenue - expense
+    profit = preliminary_profit * 0.97
 
     with db_connect() as db:
         # Повторный ответ не создаст вторую запись: удаление и вставка в одной транзакции.
@@ -834,8 +844,10 @@ async def handle_finance_expense(update: Update, context: ContextTypes.DEFAULT_T
     else:
         result_text = (
             f"Расчёт: {remaining_gold:.2f} Gold × {GOLD_SELL_RATE:.2f} ₽ = "
-            f"{revenue:.2f} ₽ выручки.\n"
-            f"Итог: <b>{profit:+.2f} ₽</b>."
+            f"{revenue:.2f} ₽ выручки.\\n"
+            f"После расходов: {preliminary_profit:+.2f} ₽.\\n"
+            f"Вычет 3%: {preliminary_profit * 0.03:.2f} ₽.\\n"
+            f"Чистая прибыль: <b>{profit:+.2f} ₽</b>."
         )
     await message.reply_text(
         "✅ Сделка записана.\n" + result_text,
