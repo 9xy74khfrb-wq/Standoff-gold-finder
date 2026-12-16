@@ -428,9 +428,9 @@ async def send_finance_outcome_question(bot, user_id, pending_id, offer_id, gold
     await bot.send_message(
         chat_id=user_id,
         text=(
-            "💰 <b>Финансовый учёт сделки</b>\\n"
-            f"Объявление: <code>{safe(offer_id)}</code>\\n"
-            f"Куплено: <b>{gold_amount:g} Gold</b>\\n\\n"
+            "💰 <b>Финансовый учёт сделки</b>\n"
+            f"Объявление: <code>{safe(offer_id)}</code>\n"
+            f"Куплено: <b>{gold_amount:g} Gold</b>\n\n"
             "Чем закончилась эта покупка?"
         ),
         parse_mode=ParseMode.HTML,
@@ -453,8 +453,8 @@ async def ask_finance_outcome(bot, user_id, offer):
     await bot.send_message(
         chat_id=user_id,
         text=(
-            "💰 <b>Как прошла сделка?</b>\\n"
-            f"Объявление: <code>{safe(offer_id)}</code>\\n\\n"
+            "💰 <b>Как прошла сделка?</b>\n"
+            f"Объявление: <code>{safe(offer_id)}</code>\n\n"
             "Выбери результат сделки:"
         ),
         parse_mode=ParseMode.HTML,
@@ -605,7 +605,7 @@ async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         await query.answer()
         prompt = await query.message.reply_text(
-            "🪙 <b>Сколько Gold ты купил?</b>\\n"
+            "🪙 <b>Сколько Gold ты купил?</b>\n"
             "Введи количество вручную числом. Можно использовать дробное значение.",
             parse_mode=ParseMode.HTML,
             reply_markup=ForceReply(
