@@ -19,6 +19,7 @@ from telegram import (
     ReplyKeyboardMarkup,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    ForceReply,
 )
 from telegram.constants import ParseMode
 from telegram.ext import (
@@ -47,30 +48,31 @@ DB_NAME = os.getenv("DB_NAME", "settings.db")
 CATEGORY_URL = "https://funpay.com/chips/140/"
 ITEM_CATEGORY_URL = "https://funpay.com/lots/455/"
 
-DEFAULT_CHECK_INTERVAL = 15
+DEFAULT_CHECK_INTERVAL = 3
 RECENT_SECONDS = 120
+GOLD_SELL_RATE = 0.55
 
 ITEM_DISCOUNT = 0.20
 ITEM_SIMILARITY = 0.58
 ITEM_MIN_GROUP = 3
 
 CHECK_INTERVALS = {
-    3: "3 секунды",
-    5: "5 секунд",
-    10: "10 секунд",
-    15: "15 секунд",
-    30: "30 секунд",
-    60: "1 минута",
-    120: "2 минуты",
+    3: "3 ÑÐµÐºÑÐ½Ð´Ñ",
+    5: "5 ÑÐµÐºÑÐ½Ð´",
+    10: "10 ÑÐµÐºÑÐ½Ð´",
+    15: "15 ÑÐµÐºÑÐ½Ð´",
+    30: "30 ÑÐµÐºÑÐ½Ð´",
+    60: "1 Ð¼Ð¸Ð½ÑÑÐ°",
+    120: "2 Ð¼Ð¸Ð½ÑÑÑ",
 }
 
 DURATIONS = {
-    300: "5 минут",
-    900: "15 минут",
-    1800: "30 минут",
-    3600: "1 час",
-    7200: "2 часа",
-    21600: "6 часов",
+    300: "5 Ð¼Ð¸Ð½ÑÑ",
+    900: "15 Ð¼Ð¸Ð½ÑÑ",
+    1800: "30 Ð¼Ð¸Ð½ÑÑ",
+    3600: "1 ÑÐ°Ñ",
+    7200: "2 ÑÐ°ÑÐ°",
+    21600: "6 ÑÐ°ÑÐ¾Ð²",
 }
 
 DURATION_LABELS = {
@@ -85,65 +87,65 @@ STOPS_KEY = "monitor_stops"
 
 MAIN_MENU = ReplyKeyboardMarkup(
     [
-        ["🔎 Найти объявления", "🎯 Снайпер предметов"],
-        ["🚀 Запустить", "⛔ Остановить"],
-        ["🧪 Тест мониторинга", "⚙️ Настройки"],
-        ["📋 Мои фильтры", "⏱ Длительность"],
+        ["ð ÐÐ°Ð¹ÑÐ¸ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ñ", "ð¯ Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ Ð¿ÑÐµÐ´Ð¼ÐµÑÐ¾Ð²"],
+        ["ð ÐÐ°Ð¿ÑÑÑÐ¸ÑÑ", "â ÐÑÑÐ°Ð½Ð¾Ð²Ð¸ÑÑ"],
+        ["ð§ª Ð¢ÐµÑÑ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³Ð°", "âï¸ ÐÐ°ÑÑÑÐ¾Ð¹ÐºÐ¸"],
+        ["ð ÐÐ¾Ð¸ ÑÐ¸Ð»ÑÑÑÑ", "â± ÐÐ»Ð¸ÑÐµÐ»ÑÐ½Ð¾ÑÑÑ"],
+        ["ð° Ð¤Ð¸Ð½Ð°Ð½ÑÐ¾Ð²ÑÐ¹ ÑÑÑÑ"],
     ],
     resize_keyboard=True,
     is_persistent=True,
-    input_field_placeholder="Выбери действие",
+    input_field_placeholder="ÐÑÐ±ÐµÑÐ¸ Ð´ÐµÐ¹ÑÑÐ²Ð¸Ðµ",
 )
 
 SETTINGS_MENU = ReplyKeyboardMarkup(
     [
-        ["💰 Изменить цену", "📦 Изменить количество"],
-        ["🔄 Интервал обновления"],
-        ["⬅️ Главное меню"],
+        ["ð° ÐÐ·Ð¼ÐµÐ½Ð¸ÑÑ ÑÐµÐ½Ñ", "ð¦ ÐÐ·Ð¼ÐµÐ½Ð¸ÑÑ ÐºÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾"],
+        ["ð ÐÐ½ÑÐµÑÐ²Ð°Ð» Ð¾Ð±Ð½Ð¾Ð²Ð»ÐµÐ½Ð¸Ñ"],
+        ["â¬ï¸ ÐÐ»Ð°Ð²Ð½Ð¾Ðµ Ð¼ÐµÐ½Ñ"],
     ],
     resize_keyboard=True,
+    is_persistent=True,
 )
 
 DURATION_MENU = ReplyKeyboardMarkup(
     [
-        ["5 минут", "15 минут"],
-        ["30 минут", "1 час"],
-        ["2 часа", "6 часов"],
-        ["⬅️ Главное меню"],
+        ["5 Ð¼Ð¸Ð½ÑÑ", "15 Ð¼Ð¸Ð½ÑÑ"],
+        ["30 Ð¼Ð¸Ð½ÑÑ", "1 ÑÐ°Ñ"],
+        ["2 ÑÐ°ÑÐ°", "6 ÑÐ°ÑÐ¾Ð²"],
+        ["â¬ï¸ ÐÐ»Ð°Ð²Ð½Ð¾Ðµ Ð¼ÐµÐ½Ñ"],
     ],
     resize_keyboard=True,
 )
 
 INTERVAL_MENU = ReplyKeyboardMarkup(
     [
-        ["3 секунды", "5 секунд"],
-        ["10 секунд", "15 секунд"],
-        ["30 секунд", "1 минута"],
-        ["2 минуты"],
-        ["⬅️ Главное меню"],
+        ["3 ÑÐµÐºÑÐ½Ð´Ñ", "5 ÑÐµÐºÑÐ½Ð´"],
+        ["10 ÑÐµÐºÑÐ½Ð´", "15 ÑÐµÐºÑÐ½Ð´"],
+        ["30 ÑÐµÐºÑÐ½Ð´", "1 Ð¼Ð¸Ð½ÑÑÐ°"],
+        ["2 Ð¼Ð¸Ð½ÑÑÑ"],
+        ["â¬ï¸ ÐÐ»Ð°Ð²Ð½Ð¾Ðµ Ð¼ÐµÐ½Ñ"],
     ],
     resize_keyboard=True,
 )
 
-
 # ============================================================
-# БАЗА ДАННЫХ
+# ÐÐÐÐ ÐÐÐÐÐ«Ð¥
 # ============================================================
 
 def db_connect():
     return sqlite3.connect(DB_NAME, timeout=30)
-
 
 def init_db():
     with db_connect() as db:
         db.execute("""
             CREATE TABLE IF NOT EXISTS settings (
                 user_id INTEGER PRIMARY KEY,
-                min_price REAL DEFAULT 0.10,
-                max_price REAL DEFAULT 0.50,
+                min_price REAL DEFAULT 0.01,
+                max_price REAL DEFAULT 0.38,
                 min_amount INTEGER DEFAULT 10,
                 max_amount INTEGER DEFAULT 10000,
-                check_interval INTEGER DEFAULT 15
+                check_interval INTEGER DEFAULT 3
             )
         """)
 
@@ -155,7 +157,7 @@ def init_db():
         if "check_interval" not in columns:
             db.execute(
                 "ALTER TABLE settings "
-                "ADD COLUMN check_interval INTEGER DEFAULT 15"
+                "ADD COLUMN check_interval INTEGER DEFAULT 3"
             )
 
         db.execute("""
@@ -200,6 +202,38 @@ def init_db():
             )
         """)
 
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS finance_deals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                offer_id TEXT,
+                gold_amount REAL NOT NULL,
+                outcome TEXT NOT NULL,
+                commission_covered INTEGER NOT NULL,
+                expense REAL NOT NULL,
+                revenue REAL NOT NULL,
+                profit REAL NOT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS finance_pending (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                offer_id TEXT,
+                gold_amount REAL NOT NULL,
+                outcome TEXT,
+                commission_covered INTEGER,
+                expense_prompt_message_id INTEGER,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        # ÐÐ±Ð½Ð¾Ð²Ð»ÑÐµÐ¼ ÑÐ¾Ð»ÑÐºÐ¾ ÑÑÐ°ÑÑÐµ Ð·Ð½Ð°ÑÐµÐ½Ð¸Ñ Ð¿Ð¾ ÑÐ¼Ð¾Ð»ÑÐ°Ð½Ð¸Ñ, Ð½Ðµ ÑÑÐ¾Ð³Ð°Ñ Ð½Ð°ÑÑÑÐ¾Ð¹ÐºÐ¸ Ð¿Ð¾Ð»ÑÐ·Ð¾Ð²Ð°ÑÐµÐ»Ñ.
+        db.execute("UPDATE settings SET min_price=0.01 WHERE min_price=0.10")
+        db.execute("UPDATE settings SET max_price=0.38 WHERE max_price=0.50")
+        db.execute("UPDATE settings SET check_interval=3 WHERE check_interval=15")
 
 def ensure_settings(user_id):
     with db_connect() as db:
@@ -207,7 +241,6 @@ def ensure_settings(user_id):
             "INSERT OR IGNORE INTO settings (user_id) VALUES (?)",
             (user_id,),
         )
-
 
 def get_settings(user_id):
     ensure_settings(user_id)
@@ -221,7 +254,6 @@ def get_settings(user_id):
             """,
             (user_id,),
         ).fetchone()
-
 
 def get_check_interval(user_id):
     ensure_settings(user_id)
@@ -240,7 +272,6 @@ def get_check_interval(user_id):
         else DEFAULT_CHECK_INTERVAL
     )
 
-
 def save_setting(user_id, field, value):
     allowed = {
         "min_price",
@@ -251,7 +282,7 @@ def save_setting(user_id, field, value):
     }
 
     if field not in allowed:
-        raise ValueError("Недопустимое поле настройки")
+        raise ValueError("ÐÐµÐ´Ð¾Ð¿ÑÑÑÐ¸Ð¼Ð¾Ðµ Ð¿Ð¾Ð»Ðµ Ð½Ð°ÑÑÑÐ¾Ð¹ÐºÐ¸")
 
     ensure_settings(user_id)
 
@@ -260,7 +291,6 @@ def save_setting(user_id, field, value):
             f"UPDATE settings SET {field} = ? WHERE user_id = ?",
             (value, user_id),
         )
-
 
 def allowed_user(user_id):
     if user_id == OWNER_ID:
@@ -272,12 +302,10 @@ def allowed_user(user_id):
             (user_id,),
         ).fetchone() is not None
 
-
 def key_digest(value):
     return hashlib.sha256(
         value.encode("utf-8")
     ).hexdigest()
-
 
 def log_action(user_id, offer_id, action):
     with db_connect() as db:
@@ -290,7 +318,6 @@ def log_action(user_id, offer_id, action):
             (user_id, str(offer_id or ""), action),
         )
 
-
 def is_seen(user_id, offer_id):
     with db_connect() as db:
         return db.execute(
@@ -300,7 +327,6 @@ def is_seen(user_id, offer_id):
             """,
             (user_id, offer_id),
         ).fetchone() is not None
-
 
 def mark_seen(user_id, offer_id):
     with db_connect() as db:
@@ -312,7 +338,6 @@ def mark_seen(user_id, offer_id):
             """,
             (user_id, offer_id),
         )
-
 
 def mark_many_seen(user_id, offers):
     with db_connect() as db:
@@ -328,7 +353,6 @@ def mark_many_seen(user_id, offers):
             ],
         )
 
-
 def get_offer_price(user_id, offer_id):
     with db_connect() as db:
         row = db.execute(
@@ -340,7 +364,6 @@ def get_offer_price(user_id, offer_id):
         ).fetchone()
 
     return row[0] if row else None
-
 
 def save_offer_price(user_id, offer_id, price):
     with db_connect() as db:
@@ -354,7 +377,6 @@ def save_offer_price(user_id, offer_id, price):
             """,
             (user_id, str(offer_id), float(price)),
         )
-
 
 def save_many_offer_prices(user_id, offers):
     with db_connect() as db:
@@ -378,7 +400,313 @@ def save_many_offer_prices(user_id, offers):
 
 
 # ============================================================
-# ФОРМАТИРОВАНИЕ
+# Ð¤ÐÐÐÐÐ¡ÐÐÐ«Ð Ð£Ð§ÐÐ¢
+# ============================================================
+
+def create_finance_pending(user_id, offer):
+    with db_connect() as db:
+        cursor = db.execute(
+            """
+            INSERT INTO finance_pending (user_id, offer_id, gold_amount)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, str(offer.get("id", "")), float(offer["amount"])),
+        )
+        return cursor.lastrowid
+
+
+async def ask_finance_outcome(bot, user_id, offer):
+    pending_id = create_finance_pending(user_id, offer)
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("â Ð£ÑÐ¿ÐµÑÐ½Ð°Ñ", callback_data=f"finout:{pending_id}:success"),
+            InlineKeyboardButton("â ÐÐµÐ¹ÑÑÐ°Ð»ÑÐ½Ð°Ñ", callback_data=f"finout:{pending_id}:neutral"),
+        ],
+        [
+            InlineKeyboardButton("â©ï¸ ÐÐ¾Ð·Ð²ÑÐ°Ñ", callback_data=f"finout:{pending_id}:refund"),
+        ],
+    ])
+    await bot.send_message(
+        chat_id=user_id,
+        text=(
+            "ð° <b>Ð¤Ð¸Ð½Ð°Ð½ÑÐ¾Ð²ÑÐ¹ ÑÑÑÑ ÑÐ´ÐµÐ»ÐºÐ¸</b>\n"
+            f"ÐÐ±ÑÑÐ²Ð»ÐµÐ½Ð¸Ðµ: <code>{safe(offer.get('id', ''))}</code>\n"
+            f"ÐÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾: <b>{float(offer['amount']):g} Gold</b>\n\n"
+            "Ð§ÐµÐ¼ Ð·Ð°ÐºÐ¾Ð½ÑÐ¸Ð»Ð°ÑÑ ÑÑÐ° Ð¿Ð¾ÐºÑÐ¿ÐºÐ°?"
+        ),
+        parse_mode=ParseMode.HTML,
+        reply_markup=keyboard,
+    )
+
+
+def finance_period_clause(period):
+    clauses = {
+        "day": "datetime(created_at) >= datetime('now', '-1 day')",
+        "week": "datetime(created_at) >= datetime('now', '-7 days')",
+        "month": "datetime(created_at) >= datetime('now', '-30 days')",
+        "all": "1=1",
+    }
+    return clauses.get(period, clauses["all"])
+
+
+async def show_finance(message, user_id, period="all"):
+    period = period if period in {"day", "week", "month", "all"} else "all"
+    clause = finance_period_clause(period)
+    with db_connect() as db:
+        total, success, neutral, refunds = db.execute(
+            f"""
+            SELECT COUNT(*),
+                   SUM(CASE WHEN outcome='success' THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN outcome='neutral' THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN outcome='refund' THEN 1 ELSE 0 END)
+            FROM finance_deals
+            WHERE user_id=? AND {clause}
+            """,
+            (user_id,),
+        ).fetchone()
+        revenue, expenses, profit, avg_expense = db.execute(
+            f"""
+            SELECT COALESCE(SUM(revenue),0),
+                   COALESCE(SUM(expense),0),
+                   COALESCE(SUM(profit),0),
+                   COALESCE(AVG(expense),0)
+            FROM finance_deals
+            WHERE user_id=? AND outcome!='refund' AND {clause}
+            """,
+            (user_id,),
+        ).fetchone()
+        covered, not_covered = db.execute(
+            f"""
+            SELECT COALESCE(SUM(CASE WHEN commission_covered=1 THEN 1 ELSE 0 END),0),
+                   COALESCE(SUM(CASE WHEN commission_covered=0 THEN 1 ELSE 0 END),0)
+            FROM finance_deals
+            WHERE user_id=? AND outcome!='refund' AND {clause}
+            """,
+            (user_id,),
+        ).fetchone()
+        history = db.execute(
+            f"""
+            SELECT offer_id, gold_amount, outcome, expense, revenue, profit, created_at
+            FROM finance_deals
+            WHERE user_id=? AND {clause}
+            ORDER BY id DESC LIMIT 8
+            """,
+            (user_id,),
+        ).fetchall()
+
+    periods = [
+        ("day", "ÐÐµÐ½Ñ"),
+        ("week", "ÐÐµÐ´ÐµÐ»Ñ"),
+        ("month", "ÐÐµÑÑÑ"),
+        ("all", "ÐÑÑ Ð²ÑÐµÐ¼Ñ"),
+    ]
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(label, callback_data=f"finperiod:{key}") for key, label in periods]
+    ])
+    labels = {"day": "Ð·Ð° Ð´ÐµÐ½Ñ", "week": "Ð·Ð° Ð½ÐµÐ´ÐµÐ»Ñ", "month": "Ð·Ð° Ð¼ÐµÑÑÑ", "all": "Ð·Ð° Ð²ÑÑ Ð²ÑÐµÐ¼Ñ"}
+    outcome_labels = {"success": "ÑÑÐ¿ÐµÑÐ½Ð°Ñ", "neutral": "Ð½ÐµÐ¹ÑÑÐ°Ð»ÑÐ½Ð°Ñ", "refund": "Ð²Ð¾Ð·Ð²ÑÐ°Ñ"}
+    lines = [
+        "ð° <b>Ð¤ÐÐÐÐÐ¡ÐÐÐ«Ð Ð£Ð§ÐÐ¢</b>",
+        f"<i>{labels[period]}</i>",
+        "ââââââââââââââââââ",
+        f"ð¦ Ð¡Ð´ÐµÐ»Ð¾Ðº: <b>{total or 0}</b>",
+        f"â Ð£ÑÐ¿ÐµÑÐ½ÑÑ: <b>{success or 0}</b>",
+        f"â ÐÐµÐ¹ÑÑÐ°Ð»ÑÐ½ÑÑ: <b>{neutral or 0}</b>",
+        f"â©ï¸ ÐÐ¾Ð·Ð²ÑÐ°ÑÐ¾Ð²: <b>{refunds or 0}</b>",
+        "ââââââââââââââââââ",
+        f"ð ÐÑÑÑÑÐºÐ°: <b>{revenue:.2f} â½</b>",
+        f"ð§¾ Ð Ð°ÑÑÐ¾Ð´Ñ: <b>{expenses:.2f} â½</b>",
+        f"{'ð¢' if profit >= 0 else 'ð´'} ÐÑÐ¸Ð±ÑÐ»Ñ/ÑÐ±ÑÑÐ¾Ðº: <b>{profit:+.2f} â½</b>",
+        f"ð Ð¡ÑÐµÐ´Ð½Ð¸Ð¹ ÑÐ°ÑÑÐ¾Ð´ Ð½Ð° ÑÐ´ÐµÐ»ÐºÑ: <b>{avg_expense:.2f} â½</b>",
+        f"ÐÐ¾Ð¼Ð¸ÑÑÐ¸Ñ Ð¾Ð¿Ð»Ð°ÑÐ¸Ð» Ð¿ÑÐ¾Ð´Ð°Ð²ÐµÑ: <b>{covered}</b>",
+        f"ÐÐ¾Ð¼Ð¸ÑÑÐ¸Ñ Ð¾Ð¿Ð»Ð°ÑÐ¸Ð» Ð¿Ð¾ÐºÑÐ¿Ð°ÑÐµÐ»Ñ: <b>{not_covered}</b>",
+        "ââââââââââââââââââ",
+        "<b>ÐÐ¾ÑÐ»ÐµÐ´Ð½Ð¸Ðµ ÑÐ´ÐµÐ»ÐºÐ¸:</b>",
+    ]
+    if history:
+        for offer_id, gold, outcome, expense, rev, net, created in history:
+            lines.append(
+                f"â¢ {safe(created)} Â· {outcome_labels.get(outcome, outcome)} Â· "
+                f"{gold:g} Gold Â· ÑÐ°ÑÑÐ¾Ð´ {expense:.2f} â½ Â· Ð¸ÑÐ¾Ð³ {net:+.2f} â½"
+            )
+    else:
+        lines.append("ÐÐ¾ÐºÐ° Ð·Ð°Ð¿Ð¸ÑÐµÐ¹ Ð½ÐµÑ.")
+    await message.reply_text(
+        "\n".join(lines),
+        parse_mode=ParseMode.HTML,
+        reply_markup=keyboard,
+    )
+
+
+async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    user_id = update.effective_user.id
+    if not allowed_user(user_id):
+        await query.answer("ÐÐµÑ Ð´Ð¾ÑÑÑÐ¿Ð°.", show_alert=True)
+        return
+    data = query.data or ""
+
+    if data.startswith("finperiod:"):
+        await query.answer()
+        period = data.split(":", 1)[1]
+        await show_finance(query.message, user_id, period)
+        return
+
+    parts = data.split(":")
+    if len(parts) != 3:
+        await query.answer("ÐÐµÐºÐ¾ÑÑÐµÐºÑÐ½ÑÐ¹ Ð·Ð°Ð¿ÑÐ¾Ñ.", show_alert=True)
+        return
+    action, pending_raw, value = parts
+    try:
+        pending_id = int(pending_raw)
+    except ValueError:
+        await query.answer("ÐÐµÐºÐ¾ÑÑÐµÐºÑÐ½ÑÐ¹ Ð·Ð°Ð¿ÑÐ¾Ñ.", show_alert=True)
+        return
+
+    if action == "finout":
+        if value not in {"success", "neutral", "refund"}:
+            await query.answer("ÐÐµÐºÐ¾ÑÑÐµÐºÑÐ½ÑÐ¹ Ð²Ð°ÑÐ¸Ð°Ð½Ñ.", show_alert=True)
+            return
+        with db_connect() as db:
+            cursor = db.execute(
+                """
+                UPDATE finance_pending SET outcome=?
+                WHERE id=? AND user_id=? AND outcome IS NULL
+                """,
+                (value, pending_id, user_id),
+            )
+        if cursor.rowcount != 1:
+            await query.answer("Ð­ÑÐ° Ð°Ð½ÐºÐµÑÐ° ÑÐ¶Ðµ Ð·Ð°Ð¿Ð¾Ð»Ð½ÐµÐ½Ð° Ð¸Ð»Ð¸ ÑÑÑÐ°ÑÐµÐ»Ð°.", show_alert=True)
+            return
+        await query.answer()
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("ÐÐ°, Ð¿ÑÐ¾Ð´Ð°Ð²ÐµÑ", callback_data=f"finfee:{pending_id}:yes"),
+            InlineKeyboardButton("ÐÐµÑ, ÑÐ°Ð¼", callback_data=f"finfee:{pending_id}:no"),
+        ]])
+        await query.message.reply_text(
+            "ÐÑÐ¾ Ð¾Ð¿Ð»Ð°ÑÐ¸Ð» ÐºÐ¾Ð¼Ð¸ÑÑÐ¸Ñ FunPay?",
+            reply_markup=keyboard,
+        )
+        return
+
+    if action == "finfee":
+        if value not in {"yes", "no"}:
+            await query.answer("ÐÐµÐºÐ¾ÑÑÐµÐºÑÐ½ÑÐ¹ Ð²Ð°ÑÐ¸Ð°Ð½Ñ.", show_alert=True)
+            return
+        covered = 1 if value == "yes" else 0
+        with db_connect() as db:
+            row = db.execute(
+                """
+                SELECT gold_amount FROM finance_pending
+                WHERE id=? AND user_id=? AND outcome IS NOT NULL
+                  AND commission_covered IS NULL
+                """,
+                (pending_id, user_id),
+            ).fetchone()
+            if not row:
+                await query.answer("Ð­ÑÐ° Ð°Ð½ÐºÐµÑÐ° ÑÐ¶Ðµ Ð·Ð°Ð¿Ð¾Ð»Ð½ÐµÐ½Ð° Ð¸Ð»Ð¸ ÑÑÑÐ°ÑÐµÐ»Ð°.", show_alert=True)
+                return
+            updated = db.execute(
+                """
+                UPDATE finance_pending SET commission_covered=?
+                WHERE id=? AND user_id=? AND commission_covered IS NULL
+                """,
+                (covered, pending_id, user_id),
+            )
+            if updated.rowcount != 1:
+                await query.answer("Ð­ÑÐ° Ð°Ð½ÐºÐµÑÐ° ÑÐ¶Ðµ Ð·Ð°Ð¿Ð¾Ð»Ð½ÐµÐ½Ð°.", show_alert=True)
+                return
+        await query.answer()
+        prompt = await query.message.reply_text(
+            f"ÐÐ²ÐµÐ´Ð¸ Ð¾Ð±ÑÑÑ ÑÑÐ¼Ð¼Ñ ÑÐ°ÑÑÐ¾Ð´Ð¾Ð² Ð½Ð° ÑÑÑ Ð¿Ð¾ÐºÑÐ¿ÐºÑ Ð² ÑÑÐ±Ð»ÑÑ.\n"
+            f"ÐÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾: {row[0]:g} Gold.\n"
+            "ÐÐ¾Ð¶Ð½Ð¾ Ð½Ð°Ð¿Ð¸ÑÐ°ÑÑ, Ð½Ð°Ð¿ÑÐ¸Ð¼ÐµÑ: 40 Ð¸Ð»Ð¸ 40,50.",
+            reply_markup=ForceReply(selective=True, input_field_placeholder="Ð¡ÑÐ¼Ð¼Ð° Ð² â½"),
+        )
+        with db_connect() as db:
+            db.execute(
+                """
+                UPDATE finance_pending SET expense_prompt_message_id=?
+                WHERE id=? AND user_id=?
+                """,
+                (prompt.message_id, pending_id, user_id),
+            )
+        return
+
+
+async def handle_finance_expense(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.message
+    if not message or not message.reply_to_message:
+        return False
+    user_id = update.effective_user.id
+    reply_id = message.reply_to_message.message_id
+    with db_connect() as db:
+        pending = db.execute(
+            """
+            SELECT id, offer_id, gold_amount, outcome, commission_covered
+            FROM finance_pending
+            WHERE user_id=? AND expense_prompt_message_id=?
+            """,
+            (user_id, reply_id),
+        ).fetchone()
+    if not pending:
+        return False
+
+    raw = (message.text or "").strip().replace(",", ".").replace(" ", "")
+    try:
+        expense = float(raw)
+        if not (expense >= 0 and expense < float("inf")):
+            raise ValueError
+    except ValueError:
+        await message.reply_text("ÐÐ²ÐµÐ´Ð¸ Ð½ÐµÐ¾ÑÑÐ¸ÑÐ°ÑÐµÐ»ÑÐ½ÑÑ ÑÑÐ¼Ð¼Ñ, Ð½Ð°Ð¿ÑÐ¸Ð¼ÐµÑ 40 Ð¸Ð»Ð¸ 40,50.")
+        return True
+
+    pending_id, offer_id, gold_amount, outcome, covered = pending
+    remaining_gold = gold_amount * (0.8 if covered else 0.64)
+    revenue = remaining_gold * GOLD_SELL_RATE
+    profit = revenue - expense
+
+    with db_connect() as db:
+        # ÐÐ¾Ð²ÑÐ¾ÑÐ½ÑÐ¹ Ð¾ÑÐ²ÐµÑ Ð½Ðµ ÑÐ¾Ð·Ð´Ð°ÑÑ Ð²ÑÐ¾ÑÑÑ Ð·Ð°Ð¿Ð¸ÑÑ: ÑÐ´Ð°Ð»ÐµÐ½Ð¸Ðµ Ð¸ Ð²ÑÑÐ°Ð²ÐºÐ° Ð² Ð¾Ð´Ð½Ð¾Ð¹ ÑÑÐ°Ð½Ð·Ð°ÐºÑÐ¸Ð¸.
+        current = db.execute(
+            "SELECT id FROM finance_pending WHERE id=? AND user_id=?",
+            (pending_id, user_id),
+        ).fetchone()
+        if not current:
+            await message.reply_text("Ð­ÑÐ° Ð°Ð½ÐºÐµÑÐ° ÑÐ¶Ðµ Ð¾Ð±ÑÐ°Ð±Ð¾ÑÐ°Ð½Ð°.")
+            return True
+        db.execute(
+            """
+            INSERT INTO finance_deals
+            (user_id, offer_id, gold_amount, outcome, commission_covered,
+             expense, revenue, profit)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (user_id, offer_id, gold_amount, outcome, covered, expense, revenue, profit),
+        )
+        db.execute(
+            "DELETE FROM finance_pending WHERE id=? AND user_id=?",
+            (pending_id, user_id),
+        )
+
+    if outcome == "refund":
+        result_text = "ÐÐ¾Ð·Ð²ÑÐ°Ñ ÑÐ¾ÑÑÐ°Ð½ÑÐ½ Ð¾ÑÐ´ÐµÐ»ÑÐ½Ð¾ Ð¸ Ð½Ðµ Ð²ÐºÐ»ÑÑÑÐ½ Ð² ÑÐ¸Ð½Ð°Ð½ÑÐ¾Ð²ÑÐµ Ð¸ÑÐ¾Ð³Ð¸."
+    else:
+        result_text = (
+            f"Ð Ð°ÑÑÑÑ: {remaining_gold:.2f} Gold Ã {GOLD_SELL_RATE:.2f} â½ = "
+            f"{revenue:.2f} â½ Ð²ÑÑÑÑÐºÐ¸.\n"
+            f"ÐÑÐ¾Ð³: <b>{profit:+.2f} â½</b>."
+        )
+    await message.reply_text(
+        "â Ð¡Ð´ÐµÐ»ÐºÐ° Ð·Ð°Ð¿Ð¸ÑÐ°Ð½Ð°.\n" + result_text,
+        parse_mode=ParseMode.HTML,
+        reply_markup=MAIN_MENU,
+    )
+    return True
+
+
+# ============================================================
+# Ð¤ÐÐ ÐÐÐ¢ÐÐ ÐÐÐÐÐÐ
 # ============================================================
 
 def fmt(value):
@@ -389,13 +717,11 @@ def fmt(value):
         .replace(".", ",")
     )
 
-
 def safe(value):
     return html.escape(
-        str(value or "Не указан"),
+        str(value or "ÐÐµ ÑÐºÐ°Ð·Ð°Ð½"),
         quote=True,
     )
-
 
 def settings_text(user_id, context):
     min_p, max_p, min_a, max_a = get_settings(user_id)
@@ -408,37 +734,36 @@ def settings_text(user_id, context):
     running = task is not None and not task.done()
 
     duration = context.user_data.get(
-        "monitor_duration", 900
+        "monitor_duration", 21600
     )
 
     interval = get_check_interval(user_id)
 
     duration_text = DURATIONS.get(
-        duration, DURATIONS[900]
+        duration, DURATIONS[21600]
     )
 
     status_text = (
-        f"🟢 Работает ({duration_text})"
+        f"ð¢ Ð Ð°Ð±Ð¾ÑÐ°ÐµÑ ({duration_text})"
         if running
-        else "⚪ Остановлен"
+        else "âª ÐÑÑÐ°Ð½Ð¾Ð²Ð»ÐµÐ½"
     )
 
     return (
-        "⚙️ <b>ТВОИ НАСТРОЙКИ</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        f"💰 Цена за 1 Gold: "
-        f"<b>{fmt(min_p)}–{fmt(max_p)} ₽</b>\n"
-        f"📦 Количество: "
-        f"<b>{min_a}–{max_a} Gold</b>\n"
-        f"⏱ Длительность: <b>{duration_text}</b>\n"
-        f"🔄 Интервал: "
+        "âï¸ <b>Ð¢ÐÐÐ ÐÐÐ¡Ð¢Ð ÐÐÐÐ</b>\n"
+        "ââââââââââââââââââ\n"
+        f"ð° Ð¦ÐµÐ½Ð° Ð·Ð° 1 Gold: "
+        f"<b>{fmt(min_p)}â{fmt(max_p)} â½</b>\n"
+        f"ð¦ ÐÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾: "
+        f"<b>{min_a}â{max_a} Gold</b>\n"
+        f"â± ÐÐ»Ð¸ÑÐµÐ»ÑÐ½Ð¾ÑÑÑ: <b>{duration_text}</b>\n"
+        f"ð ÐÐ½ÑÐµÑÐ²Ð°Ð»: "
         f"<b>{CHECK_INTERVALS[interval]}</b>\n"
-        f"📡 Мониторинг: <b>{status_text}</b>"
+        f"ð¡ ÐÐ¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³: <b>{status_text}</b>"
     )
 
-
 # ============================================================
-# ВРЕМЯ ПУБЛИКАЦИИ
+# ÐÐ ÐÐÐ¯ ÐÐ£ÐÐÐÐÐÐ¦ÐÐ
 # ============================================================
 
 def parse_published_time(value):
@@ -493,14 +818,14 @@ def parse_published_time(value):
         except ValueError:
             continue
 
-    normalized = value.lower().replace("ё", "е")
+    normalized = value.lower().replace("Ñ", "Ðµ")
 
-    if "только что" in normalized or "сейчас" in normalized:
+    if "ÑÐ¾Ð»ÑÐºÐ¾ ÑÑÐ¾" in normalized or "ÑÐµÐ¹ÑÐ°Ñ" in normalized:
         return time.time()
 
     match = re.search(
-        r"(\d+)\s*(секунд\w*|сек\.?|минут\w*|мин\.?|"
-        r"час\w*|дн\w*|день)\s*назад",
+        r"(\d+)\s*(ÑÐµÐºÑÐ½Ð´\w*|ÑÐµÐº\.?|Ð¼Ð¸Ð½ÑÑ\w*|Ð¼Ð¸Ð½\.?|"
+        r"ÑÐ°Ñ\w*|Ð´Ð½\w*|Ð´ÐµÐ½Ñ)\s*Ð½Ð°Ð·Ð°Ð´",
         normalized,
     )
 
@@ -508,11 +833,11 @@ def parse_published_time(value):
         number = int(match.group(1))
         unit = match.group(2)
 
-        if unit.startswith("сек"):
+        if unit.startswith("ÑÐµÐº"):
             seconds = number
-        elif unit.startswith("мин"):
+        elif unit.startswith("Ð¼Ð¸Ð½"):
             seconds = number * 60
-        elif unit.startswith("час"):
+        elif unit.startswith("ÑÐ°Ñ"):
             seconds = number * 3600
         else:
             seconds = number * 86400
@@ -520,7 +845,6 @@ def parse_published_time(value):
         return time.time() - seconds
 
     return None
-
 
 def extract_published_time(row):
     candidates = []
@@ -564,9 +888,9 @@ def extract_published_time(row):
     card_text = row.get_text(" ", strip=True)
 
     match = re.search(
-        r"(только что|\d+\s*(?:секунд\w*|сек\.?|"
-        r"минут\w*|мин\.?|час\w*|дн\w*|день)\s*назад)",
-        card_text.lower().replace("ё", "е"),
+        r"(ÑÐ¾Ð»ÑÐºÐ¾ ÑÑÐ¾|\d+\s*(?:ÑÐµÐºÑÐ½Ð´\w*|ÑÐµÐº\.?|"
+        r"Ð¼Ð¸Ð½ÑÑ\w*|Ð¼Ð¸Ð½\.?|ÑÐ°Ñ\w*|Ð´Ð½\w*|Ð´ÐµÐ½Ñ)\s*Ð½Ð°Ð·Ð°Ð´)",
+        card_text.lower().replace("Ñ", "Ðµ"),
     )
 
     if match:
@@ -579,7 +903,6 @@ def extract_published_time(row):
             return timestamp
 
     return None
-
 
 def is_published_recently(
     offer,
@@ -594,9 +917,8 @@ def is_published_recently(
 
     return 0 <= age <= seconds
 
-
 # ============================================================
-# ПАРСИНГ FUNPAY GOLD
+# ÐÐÐ Ð¡ÐÐÐ FUNPAY GOLD
 # ============================================================
 
 def parse_number(text):
@@ -621,7 +943,6 @@ def parse_number(text):
         return float(match.group())
     except ValueError:
         return None
-
 
 def fetch_page():
     headers = {
@@ -649,7 +970,6 @@ def fetch_page():
 
     return response
 
-
 def fetch_offers():
     response = fetch_page()
 
@@ -663,7 +983,7 @@ def fetch_offers():
     skipped_currency = 0
 
     logger.info(
-        "FunPay Gold: карточек найдено: %s",
+        "FunPay Gold: ÐºÐ°ÑÑÐ¾ÑÐµÐº Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾: %s",
         len(rows),
     )
 
@@ -681,9 +1001,9 @@ def fetch_offers():
         normalized = price_text.lower()
 
         is_rub = (
-            "₽" in price_text
+            "â½" in price_text
             or "rub" in normalized
-            or "руб" in normalized
+            or "ÑÑÐ±" in normalized
         )
 
         if not is_rub:
@@ -739,7 +1059,7 @@ def fetch_offers():
                 " ", strip=True
             )
             if seller_element
-            else "Не указан"
+            else "ÐÐµ ÑÐºÐ°Ð·Ð°Ð½"
         )
 
         seller_link = None
@@ -782,7 +1102,7 @@ def fetch_offers():
                 " ", strip=True
             )
             if platform_element
-            else "Не указана"
+            else "ÐÐµ ÑÐºÐ°Ð·Ð°Ð½Ð°"
         )
 
         offers.append({
@@ -797,23 +1117,22 @@ def fetch_offers():
         })
 
     logger.info(
-        "FunPay Gold: рублёвых объявлений: %s; "
-        "пропущено из-за валюты: %s",
+        "FunPay Gold: ÑÑÐ±Ð»ÑÐ²ÑÑ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹: %s; "
+        "Ð¿ÑÐ¾Ð¿ÑÑÐµÐ½Ð¾ Ð¸Ð·-Ð·Ð° Ð²Ð°Ð»ÑÑÑ: %s",
         len(offers),
         skipped_currency,
     )
 
     if not offers and rows and skipped_currency:
         raise ValueError(
-            "FunPay вернул цены не в рублях. "
-            "Проверь валюту страницы FunPay."
+            "FunPay Ð²ÐµÑÐ½ÑÐ» ÑÐµÐ½Ñ Ð½Ðµ Ð² ÑÑÐ±Ð»ÑÑ. "
+            "ÐÑÐ¾Ð²ÐµÑÑ Ð²Ð°Ð»ÑÑÑ ÑÑÑÐ°Ð½Ð¸ÑÑ FunPay."
         )
 
     return offers
 
-
 # ============================================================
-# ФИЛЬТРЫ И СООБЩЕНИЯ GOLD
+# Ð¤ÐÐÐ¬Ð¢Ð Ð« Ð Ð¡ÐÐÐÐ©ÐÐÐÐ¯ GOLD
 # ============================================================
 
 def matching_offers(user_id, offers):
@@ -839,21 +1158,19 @@ def matching_offers(user_id, offers):
 
     return result
 
-
 def offer_keyboard(offer):
     offer_id = str(offer["id"])[:40]
 
     return InlineKeyboardMarkup([[
         InlineKeyboardButton(
-            "🛒 Открыть на FunPay",
+            "ð ÐÑÐºÑÑÑÑ Ð½Ð° FunPay",
             url=offer["link"],
         ),
         InlineKeyboardButton(
-            "Пропустить",
+            "ÐÑÐ¾Ð¿ÑÑÑÐ¸ÑÑ",
             callback_data=f"skip:{offer_id}",
         ),
     ]])
-
 
 def offer_message(
     offer,
@@ -863,19 +1180,19 @@ def offer_message(
 ):
     if old_price is not None:
         heading = (
-            "🔔 <b>ИЗМЕНЕНИЕ ЦЕНЫ ОБЪЯВЛЕНИЯ</b>"
+            "ð <b>ÐÐÐÐÐÐÐÐÐ Ð¦ÐÐÐ« ÐÐÐªÐ¯ÐÐÐÐÐÐ¯</b>"
         )
     elif recent:
         heading = (
-            "🕑 <b>ОБЪЯВЛЕНИЕ ЗА ПОСЛЕДНИЕ 2 МИНУТЫ</b>"
+            "ð <b>ÐÐÐªÐ¯ÐÐÐÐÐÐ ÐÐ ÐÐÐ¡ÐÐÐÐÐÐ 2 ÐÐÐÐ£Ð¢Ð«</b>"
         )
     elif number is not None:
         heading = (
-            f"🆕 <b>ОБЪЯВЛЕНИЕ №{number}</b>"
+            f"ð <b>ÐÐÐªÐ¯ÐÐÐÐÐÐ â{number}</b>"
         )
     else:
         heading = (
-            "🪙 <b>НОВОЕ ОБЪЯВЛЕНИЕ FUNPAY</b>"
+            "ðª <b>ÐÐÐÐÐ ÐÐÐªÐ¯ÐÐÐÐÐÐ FUNPAY</b>"
         )
 
     seller_name = safe(offer["seller"])
@@ -891,35 +1208,34 @@ def offer_message(
 
     if old_price is not None:
         price_text = (
-            f"💰 Было: <b>{fmt(old_price)} ₽</b>\n"
-            f"🆕 Стало: "
-            f"<b>{fmt(offer['price'])} ₽ за 1 Gold</b>"
+            f"ð° ÐÑÐ»Ð¾: <b>{fmt(old_price)} â½</b>\n"
+            f"ð Ð¡ÑÐ°Ð»Ð¾: "
+            f"<b>{fmt(offer['price'])} â½ Ð·Ð° 1 Gold</b>"
         )
     else:
         price_text = (
-            f"💰 Цена: "
-            f"<b>{fmt(offer['price'])} ₽ за 1 Gold</b>"
+            f"ð° Ð¦ÐµÐ½Ð°: "
+            f"<b>{fmt(offer['price'])} â½ Ð·Ð° 1 Gold</b>"
         )
 
     return (
         f"{heading}\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        "ââââââââââââââââââ\n"
         f"{price_text}\n"
-        f"📦 Количество: "
+        f"ð¦ ÐÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾: "
         f"<b>{offer['amount']} Gold</b>\n"
-        f"📱 Платформа: "
+        f"ð± ÐÐ»Ð°ÑÑÐ¾ÑÐ¼Ð°: "
         f"<b>{safe(offer['platform'])}</b>\n"
-        f"👤 Продавец: {seller_text}\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Нажми кнопку, чтобы открыть объявление на FunPay.\n"
-        "Покупку и оплату ты подтверждаешь самостоятельно."
+        f"ð¤ ÐÑÐ¾Ð´Ð°Ð²ÐµÑ: {seller_text}\n"
+        "ââââââââââââââââââ\n"
+        "ÐÐ°Ð¶Ð¼Ð¸ ÐºÐ½Ð¾Ð¿ÐºÑ, ÑÑÐ¾Ð±Ñ Ð¾ÑÐºÑÑÑÑ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ðµ Ð½Ð° FunPay.\n"
+        "ÐÐ¾ÐºÑÐ¿ÐºÑ Ð¸ Ð¾Ð¿Ð»Ð°ÑÑ ÑÑ Ð¿Ð¾Ð´ÑÐ²ÐµÑÐ¶Ð´Ð°ÐµÑÑ ÑÐ°Ð¼Ð¾ÑÑÐ¾ÑÑÐµÐ»ÑÐ½Ð¾."
     )
-
 
 async def send_search_results(message, user_id):
     await message.reply_text(
-        "🔎 ИЩУ ОБЪЯВЛЕНИЯ...\n"
-        "Проверяю публичную страницу FunPay.",
+        "ð ÐÐ©Ð£ ÐÐÐªÐ¯ÐÐÐÐÐÐ¯...\n"
+        "ÐÑÐ¾Ð²ÐµÑÑÑ Ð¿ÑÐ±Ð»Ð¸ÑÐ½ÑÑ ÑÑÑÐ°Ð½Ð¸ÑÑ FunPay.",
         reply_markup=MAIN_MENU,
     )
 
@@ -934,10 +1250,10 @@ async def send_search_results(message, user_id):
         )
 
     except Exception as error:
-        logger.exception("Ошибка поиска")
+        logger.exception("ÐÑÐ¸Ð±ÐºÐ° Ð¿Ð¾Ð¸ÑÐºÐ°")
 
         await message.reply_text(
-            f"⚠️ Ошибка поиска: "
+            f"â ï¸ ÐÑÐ¸Ð±ÐºÐ° Ð¿Ð¾Ð¸ÑÐºÐ°: "
             f"{type(error).__name__}: {safe(error)}",
             parse_mode=ParseMode.HTML,
             reply_markup=MAIN_MENU,
@@ -947,14 +1263,14 @@ async def send_search_results(message, user_id):
 
     if not matches:
         await message.reply_text(
-            "😕 Подходящих объявлений пока нет. "
-            "Попробуй изменить фильтры.",
+            "ð ÐÐ¾Ð´ÑÐ¾Ð´ÑÑÐ¸Ñ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹ Ð¿Ð¾ÐºÐ° Ð½ÐµÑ. "
+            "ÐÐ¾Ð¿ÑÐ¾Ð±ÑÐ¹ Ð¸Ð·Ð¼ÐµÐ½Ð¸ÑÑ ÑÐ¸Ð»ÑÑÑÑ.",
             reply_markup=MAIN_MENU,
         )
         return
 
     await message.reply_text(
-        f"✅ Найдено объявлений: {len(matches)}",
+        f"â ÐÐ°Ð¹Ð´ÐµÐ½Ð¾ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹: {len(matches)}",
         reply_markup=MAIN_MENU,
     )
 
@@ -969,23 +1285,22 @@ async def send_search_results(message, user_id):
             reply_markup=offer_keyboard(offer),
         )
 
-
 # ============================================================
-# СНАЙПЕР ПРЕДМЕТОВ FUNPAY
+# Ð¡ÐÐÐÐÐÐ  ÐÐ ÐÐÐÐÐ¢ÐÐ FUNPAY
 # ============================================================
 
 def normalize_item_name(name):
-    name = str(name or "").lower().replace("ё", "е")
+    name = str(name or "").lower().replace("Ñ", "Ðµ")
 
     name = re.sub(r"https?://\S+", " ", name)
     name = re.sub(r"[^\w\s]", " ", name)
     name = re.sub(r"\s+", " ", name).strip()
 
     ignored = {
-        "продам", "продажа", "купить", "покупка",
-        "дешево", "скидка", "срочно", "обмен",
-        "отдам", "лот", "funpay", "продаю",
-        "аккаунт", "акк", "цена", "руб", "рублей",
+        "Ð¿ÑÐ¾Ð´Ð°Ð¼", "Ð¿ÑÐ¾Ð´Ð°Ð¶Ð°", "ÐºÑÐ¿Ð¸ÑÑ", "Ð¿Ð¾ÐºÑÐ¿ÐºÐ°",
+        "Ð´ÐµÑÐµÐ²Ð¾", "ÑÐºÐ¸Ð´ÐºÐ°", "ÑÑÐ¾ÑÐ½Ð¾", "Ð¾Ð±Ð¼ÐµÐ½",
+        "Ð¾ÑÐ´Ð°Ð¼", "Ð»Ð¾Ñ", "funpay", "Ð¿ÑÐ¾Ð´Ð°Ñ",
+        "Ð°ÐºÐºÐ°ÑÐ½Ñ", "Ð°ÐºÐº", "ÑÐµÐ½Ð°", "ÑÑÐ±", "ÑÑÐ±Ð»ÐµÐ¹",
     }
 
     words = [
@@ -994,7 +1309,6 @@ def normalize_item_name(name):
     ]
 
     return " ".join(words)
-
 
 def item_name_similarity(first, second):
     a = normalize_item_name(first)
@@ -1021,7 +1335,6 @@ def item_name_similarity(first, second):
         score *= 0.5
 
     return score
-
 
 def parse_item_price(text):
     if not text:
@@ -1051,13 +1364,12 @@ def parse_item_price(text):
     except ValueError:
         return None
 
-
 def fetch_item_offers():
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/130.0.0.0 Safari/537.36"
+            "Chrome/130.0.0.0 Safari/130.0.0.0"
         ),
         "Accept": (
             "text/html,application/xhtml+xml,"
@@ -1080,12 +1392,12 @@ def fetch_item_offers():
     )
 
     logger.info(
-        "Снайпер FunPay HTTP: %s",
+        "Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ FunPay HTTP: %s",
         response.status_code,
     )
 
     logger.info(
-        "Снайпер FunPay URL: %s",
+        "Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ FunPay URL: %s",
         response.url,
     )
 
@@ -1098,12 +1410,12 @@ def fetch_item_offers():
         "www.funpay.com",
     ):
         raise RuntimeError(
-            "FunPay перенаправил на неожиданный адрес."
+            "FunPay Ð¿ÐµÑÐµÐ½Ð°Ð¿ÑÐ°Ð²Ð¸Ð» Ð½Ð° Ð½ÐµÐ¾Ð¶Ð¸Ð´Ð°Ð½Ð½ÑÐ¹ Ð°Ð´ÑÐµÑ."
         )
 
     if not response.text.strip():
         raise RuntimeError(
-            "FunPay вернул пустую HTML-страницу."
+            "FunPay Ð²ÐµÑÐ½ÑÐ» Ð¿ÑÑÑÑÑ HTML-ÑÑÑÐ°Ð½Ð¸ÑÑ."
         )
 
     soup = BeautifulSoup(
@@ -1114,19 +1426,19 @@ def fetch_item_offers():
     cards = soup.select("a.tc-item")
 
     logger.info(
-        "Снайпер: найдено карточек: %s",
+        "Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ: Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾ ÐºÐ°ÑÑÐ¾ÑÐµÐº: %s",
         len(cards),
     )
 
     if not cards:
         logger.warning(
-            "Снайпер: карточки a.tc-item не найдены. "
-            "Размер HTML: %s",
+            "Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ: ÐºÐ°ÑÑÐ¾ÑÐºÐ¸ a.tc-item Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½Ñ. "
+            "Ð Ð°Ð·Ð¼ÐµÑ HTML: %s",
             len(response.text),
         )
 
         logger.warning(
-            "Начало HTML FunPay: %s",
+            "ÐÐ°ÑÐ°Ð»Ð¾ HTML FunPay: %s",
             response.text[:1000],
         )
 
@@ -1199,12 +1511,12 @@ def fetch_item_offers():
 
         has_other_currency = any(
             symbol in normalized_price_text
-            for symbol in ("$", "€", "₴", "₸", "¥")
+            for symbol in ("$", "â¬", "â´", "â¸", "Â¥")
         )
 
         is_rub = (
-            "₽" in price_text
-            or "руб" in normalized_price_text
+            "â½" in price_text
+            or "ÑÑÐ±" in normalized_price_text
             or "rub" in normalized_price_text
         )
 
@@ -1261,13 +1573,13 @@ def fetch_item_offers():
         })
 
     logger.info(
-        "Снайпер: обработано объявлений: %s",
+        "Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ: Ð¾Ð±ÑÐ°Ð±Ð¾ÑÐ°Ð½Ð¾ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹: %s",
         len(offers),
     )
 
     logger.info(
-        "Снайпер: пропущено — название: %s, "
-        "цена: %s, валюта: %s, ссылка: %s, дубликаты: %s",
+        "Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ: Ð¿ÑÐ¾Ð¿ÑÑÐµÐ½Ð¾ â Ð½Ð°Ð·Ð²Ð°Ð½Ð¸Ðµ: %s, "
+        "ÑÐµÐ½Ð°: %s, Ð²Ð°Ð»ÑÑÐ°: %s, ÑÑÑÐ»ÐºÐ°: %s, Ð´ÑÐ±Ð»Ð¸ÐºÐ°ÑÑ: %s",
         skipped["title"],
         skipped["price"],
         skipped["currency"],
@@ -1279,12 +1591,11 @@ def fetch_item_offers():
         first_card = cards[0]
 
         logger.warning(
-            "Снайпер: пример HTML первой карточки: %s",
+            "Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ: Ð¿ÑÐ¸Ð¼ÐµÑ HTML Ð¿ÐµÑÐ²Ð¾Ð¹ ÐºÐ°ÑÑÐ¾ÑÐºÐ¸: %s",
             str(first_card)[:2500],
         )
 
     return offers
-
 
 def group_similar_item_offers(offers):
     groups = []
@@ -1317,7 +1628,6 @@ def group_similar_item_offers(offers):
             groups.append([offer])
 
     return groups
-
 
 def find_item_deals(offers):
     groups = group_similar_item_offers(offers)
@@ -1369,9 +1679,9 @@ def find_item_deals(offers):
                 deals.append(result)
 
     logger.info(
-        "Снайпер: всего групп %d, "
-        "групп минимум из %d объявлений: %d, "
-            "выгодных объявлений: %d",
+        "Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ: Ð²ÑÐµÐ³Ð¾ Ð³ÑÑÐ¿Ð¿ %d, "
+        "Ð³ÑÑÐ¿Ð¿ Ð¼Ð¸Ð½Ð¸Ð¼ÑÐ¼ Ð¸Ð· %d Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹: %d, "
+        "Ð²ÑÐ³Ð¾Ð´Ð½ÑÑ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹: %d",
         len(groups),
         ITEM_MIN_GROUP,
         suitable_groups,
@@ -1384,7 +1694,6 @@ def find_item_deals(offers):
         reverse=True,
     )
 
-
 async def scan_items(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -1395,10 +1704,10 @@ async def scan_items(
         return
 
     await update.message.reply_text(
-        "🎯 <b>СНАЙПЕР ПРЕДМЕТОВ ЗАПУЩЕН</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Проверяю публичные объявления FunPay.\n"
-        "Сравниваю похожие названия и цены...",
+        "ð¯ <b>Ð¡ÐÐÐÐÐÐ  ÐÐ ÐÐÐÐÐ¢ÐÐ ÐÐÐÐ£Ð©ÐÐ</b>\n"
+        "ââââââââââââââââââ\n"
+        "ÐÑÐ¾Ð²ÐµÑÑÑ Ð¿ÑÐ±Ð»Ð¸ÑÐ½ÑÐµ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ñ FunPay.\n"
+        "Ð¡ÑÐ°Ð²Ð½Ð¸Ð²Ð°Ñ Ð¿Ð¾ÑÐ¾Ð¶Ð¸Ðµ Ð½Ð°Ð·Ð²Ð°Ð½Ð¸Ñ Ð¸ ÑÐµÐ½Ñ...",
         parse_mode=ParseMode.HTML,
         reply_markup=MAIN_MENU,
     )
@@ -1414,12 +1723,12 @@ async def scan_items(
 
     except Exception as error:
         logger.exception(
-            "Ошибка снайпера предметов"
+            "ÐÑÐ¸Ð±ÐºÐ° ÑÐ½Ð°Ð¹Ð¿ÐµÑÐ° Ð¿ÑÐµÐ´Ð¼ÐµÑÐ¾Ð²"
         )
 
         await update.message.reply_text(
-            "⚠️ Не удалось проверить категорию FunPay.\n"
-            f"Ошибка: {type(error).__name__}: {safe(error)}",
+            "â ï¸ ÐÐµ ÑÐ´Ð°Ð»Ð¾ÑÑ Ð¿ÑÐ¾Ð²ÐµÑÐ¸ÑÑ ÐºÐ°ÑÐµÐ³Ð¾ÑÐ¸Ñ FunPay.\n"
+            f"ÐÑÐ¸Ð±ÐºÐ°: {type(error).__name__}: {safe(error)}",
             parse_mode=ParseMode.HTML,
             reply_markup=MAIN_MENU,
         )
@@ -1428,8 +1737,8 @@ async def scan_items(
 
     if not offers:
         await update.message.reply_text(
-            "Объявления не найдены.\n"
-            "Подробности проверки записаны в лог GitHub Actions.",
+            "ÐÐ±ÑÑÐ²Ð»ÐµÐ½Ð¸Ñ Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½Ñ.\n"
+            "ÐÐ¾Ð´ÑÐ¾Ð±Ð½Ð¾ÑÑÐ¸ Ð¿ÑÐ¾Ð²ÐµÑÐºÐ¸ Ð·Ð°Ð¿Ð¸ÑÐ°Ð½Ñ Ð² Ð»Ð¾Ð³ GitHub Actions.",
             reply_markup=MAIN_MENU,
         )
 
@@ -1437,21 +1746,21 @@ async def scan_items(
 
     if not deals:
         await update.message.reply_text(
-            "🔎 Проверка завершена.\n"
-            f"Карточек найдено: {len(offers)}\n"
-            f"Пока нет объявлений дешевле похожих предложений "
-            f"на {int(ITEM_DISCOUNT * 100)}% или больше.",
+            "ð ÐÑÐ¾Ð²ÐµÑÐºÐ° Ð·Ð°Ð²ÐµÑÑÐµÐ½Ð°.\n"
+            f"ÐÐ°ÑÑÐ¾ÑÐµÐº Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾: {len(offers)}\n"
+            f"ÐÐ¾ÐºÐ° Ð½ÐµÑ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹ Ð´ÐµÑÐµÐ²Ð»Ðµ Ð¿Ð¾ÑÐ¾Ð¶Ð¸Ñ Ð¿ÑÐµÐ´Ð»Ð¾Ð¶ÐµÐ½Ð¸Ð¹ "
+            f"Ð½Ð° {int(ITEM_DISCOUNT * 100)}% Ð¸Ð»Ð¸ Ð±Ð¾Ð»ÑÑÐµ.",
             reply_markup=MAIN_MENU,
         )
 
         return
 
     await update.message.reply_text(
-        "🎯 <b>НАЙДЕНЫ ВОЗМОЖНО ВЫГОДНЫЕ ОБЪЯВЛЕНИЯ</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        f"Проверено карточек: <b>{len(offers)}</b>\n"
-        f"Найдено совпадений: <b>{len(deals)}</b>\n"
-        "Сравнение выполнено по похожим названиям и ценам.",
+        "ð¯ <b>ÐÐÐÐÐÐÐ« ÐÐÐÐÐÐÐÐ ÐÐ«ÐÐÐÐÐ«Ð ÐÐÐªÐ¯ÐÐÐÐÐÐ¯</b>\n"
+        "ââââââââââââââââââ\n"
+        f"ÐÑÐ¾Ð²ÐµÑÐµÐ½Ð¾ ÐºÐ°ÑÑÐ¾ÑÐµÐº: <b>{len(offers)}</b>\n"
+        f"ÐÐ°Ð¹Ð´ÐµÐ½Ð¾ ÑÐ¾Ð²Ð¿Ð°Ð´ÐµÐ½Ð¸Ð¹: <b>{len(deals)}</b>\n"
+        "Ð¡ÑÐ°Ð²Ð½ÐµÐ½Ð¸Ðµ Ð²ÑÐ¿Ð¾Ð»Ð½ÐµÐ½Ð¾ Ð¿Ð¾ Ð¿Ð¾ÑÐ¾Ð¶Ð¸Ð¼ Ð½Ð°Ð·Ð²Ð°Ð½Ð¸ÑÐ¼ Ð¸ ÑÐµÐ½Ð°Ð¼.",
         parse_mode=ParseMode.HTML,
         reply_markup=MAIN_MENU,
     )
@@ -1461,24 +1770,24 @@ async def scan_items(
         start=1,
     ):
         message = (
-            f"🎯 <b>ВОЗМОЖНО ВЫГОДНОЕ ОБЪЯВЛЕНИЕ №{index}</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            f"📦 Название: <b>{safe(deal['title'])}</b>\n"
-            f"💰 Цена: <b>{fmt(deal['price'])} ₽</b>\n"
-            f"📊 Медианная цена похожих объявлений: "
-            f"<b>{fmt(deal['market_median'])} ₽</b>\n"
-            f"📉 Ниже медианы на: "
+            f"ð¯ <b>ÐÐÐÐÐÐÐÐ ÐÐ«ÐÐÐÐÐÐ ÐÐÐªÐ¯ÐÐÐÐÐÐ â{index}</b>\n"
+            "ââââââââââââââââââ\n"
+            f"ð¦ ÐÐ°Ð·Ð²Ð°Ð½Ð¸Ðµ: <b>{safe(deal['title'])}</b>\n"
+            f"ð° Ð¦ÐµÐ½Ð°: <b>{fmt(deal['price'])} â½</b>\n"
+            f"ð ÐÐµÐ´Ð¸Ð°Ð½Ð½Ð°Ñ ÑÐµÐ½Ð° Ð¿Ð¾ÑÐ¾Ð¶Ð¸Ñ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹: "
+            f"<b>{fmt(deal['market_median'])} â½</b>\n"
+            f"ð ÐÐ¸Ð¶Ðµ Ð¼ÐµÐ´Ð¸Ð°Ð½Ñ Ð½Ð°: "
             f"<b>{deal['discount_percent']}%</b>\n"
-            f"🔍 Похожих объявлений: "
+            f"ð ÐÐ¾ÑÐ¾Ð¶Ð¸Ñ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹: "
             f"<b>{deal['similar_count']}</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "Проверь характеристики и описание объявления "
-            "самостоятельно."
+            "ââââââââââââââââââ\n"
+            "ÐÑÐ¾Ð²ÐµÑÑ ÑÐ°ÑÐ°ÐºÑÐµÑÐ¸ÑÑÐ¸ÐºÐ¸ Ð¸ Ð¾Ð¿Ð¸ÑÐ°Ð½Ð¸Ðµ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ñ "
+            "ÑÐ°Ð¼Ð¾ÑÑÐ¾ÑÑÐµÐ»ÑÐ½Ð¾."
         )
 
         keyboard = InlineKeyboardMarkup([[
             InlineKeyboardButton(
-                "Открыть на FunPay",
+                "ÐÑÐºÑÑÑÑ Ð½Ð° FunPay",
                 url=deal["link"],
             )
         ]])
@@ -1490,9 +1799,8 @@ async def scan_items(
             reply_markup=keyboard,
         )
 
-
 # ============================================================
-# ДИАГНОСТИКА И ТЕСТ
+# ÐÐÐÐÐÐÐ¡Ð¢ÐÐÐ Ð Ð¢ÐÐ¡Ð¢
 # ============================================================
 
 async def diagnostic(
@@ -1515,10 +1823,10 @@ async def diagnostic(
         rows = soup.select("a.tc-item")
 
         report = [
-            "🔬 ДИАГНОСТИКА FUNPAY",
+            "ð¬ ÐÐÐÐÐÐÐ¡Ð¢ÐÐÐ FUNPAY",
             f"HTTP: {response.status_code}",
-            f"Адрес: {response.url}",
-            f"Карточек найдено: {len(rows)}",
+            f"ÐÐ´ÑÐµÑ: {response.url}",
+            f"ÐÐ°ÑÑÐ¾ÑÐµÐº Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾: {len(rows)}",
             "",
         ]
 
@@ -1540,7 +1848,7 @@ async def diagnostic(
                     strip=True,
                 )
                 if price_element
-                else "Ценник не найден"
+                else "Ð¦ÐµÐ½Ð½Ð¸Ðº Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½"
             )
 
             amount_text = (
@@ -1549,7 +1857,7 @@ async def diagnostic(
                     strip=True,
                 )
                 if amount_element
-                else "Количество не найдено"
+                else "ÐÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾ Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾"
             )
 
             published_at = extract_published_time(
@@ -1557,10 +1865,10 @@ async def diagnostic(
             )
 
             report.append(
-                f"Карточка {index}: "
-                f"цена {price_text!r}; "
-                f"количество {amount_text!r}; "
-                f"время: {published_at or 'не найдено'}"
+                f"ÐÐ°ÑÑÐ¾ÑÐºÐ° {index}: "
+                f"ÑÐµÐ½Ð° {price_text!r}; "
+                f"ÐºÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾ {amount_text!r}; "
+                f"Ð²ÑÐµÐ¼Ñ: {published_at or 'Ð½Ðµ Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾'}"
             )
 
         await update.message.reply_text(
@@ -1569,11 +1877,10 @@ async def diagnostic(
 
     except Exception as error:
         await update.message.reply_text(
-            f"Ошибка диагностики: "
+            f"ÐÑÐ¸Ð±ÐºÐ° Ð´Ð¸Ð°Ð³Ð½Ð¾ÑÑÐ¸ÐºÐ¸: "
             f"{type(error).__name__}: {safe(error)}",
             parse_mode=ParseMode.HTML,
         )
-
 
 async def test_monitor(
     update: Update,
@@ -1582,7 +1889,7 @@ async def test_monitor(
     user_id = update.effective_user.id
 
     await update.message.reply_text(
-        "🧪 Проверяю мониторинг, фильтры и отправку Telegram...",
+        "ð§ª ÐÑÐ¾Ð²ÐµÑÑÑ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³, ÑÐ¸Ð»ÑÑÑÑ Ð¸ Ð¾ÑÐ¿ÑÐ°Ð²ÐºÑ Telegram...",
         reply_markup=MAIN_MENU,
     )
 
@@ -1607,19 +1914,19 @@ async def test_monitor(
         )
 
         report = (
-            "🧪 <b>РЕЗУЛЬТАТ ТЕСТА</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "🟢 FunPay: страница доступна\n"
-            f"📋 Объявлений найдено: <b>{len(offers)}</b>\n"
-            f"🎯 Подходит под фильтры: <b>{len(matches)}</b>\n"
-            f"🕑 Опубликовано за 2 минуты: <b>{len(recent)}</b>\n"
-            f"🕒 Время публикации найдено у: "
+            "ð§ª <b>Ð ÐÐÐ£ÐÐ¬Ð¢ÐÐ¢ Ð¢ÐÐ¡Ð¢Ð</b>\n"
+            "ââââââââââââââââââ\n"
+            "ð¢ FunPay: ÑÑÑÐ°Ð½Ð¸ÑÐ° Ð´Ð¾ÑÑÑÐ¿Ð½Ð°\n"
+            f"ð ÐÐ±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹ Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾: <b>{len(offers)}</b>\n"
+            f"ð¯ ÐÐ¾Ð´ÑÐ¾Ð´Ð¸Ñ Ð¿Ð¾Ð´ ÑÐ¸Ð»ÑÑÑÑ: <b>{len(matches)}</b>\n"
+            f"ð ÐÐ¿ÑÐ±Ð»Ð¸ÐºÐ¾Ð²Ð°Ð½Ð¾ Ð·Ð° 2 Ð¼Ð¸Ð½ÑÑÑ: <b>{len(recent)}</b>\n"
+            f"ð ÐÑÐµÐ¼Ñ Ð¿ÑÐ±Ð»Ð¸ÐºÐ°ÑÐ¸Ð¸ Ð½Ð°Ð¹Ð´ÐµÐ½Ð¾ Ñ: "
             f"<b>{sum(1 for item in offers if item.get('published_at') is not None)}</b>\n"
-            f"🔄 Интервал: "
+            f"ð ÐÐ½ÑÐµÑÐ²Ð°Ð»: "
             f"<b>{CHECK_INTERVALS[interval]}</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "🟢 Получение объявлений работает.\n"
-            "🟢 Фильтры проверены."
+            "ââââââââââââââââââ\n"
+            "ð¢ ÐÐ¾Ð»ÑÑÐµÐ½Ð¸Ðµ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹ ÑÐ°Ð±Ð¾ÑÐ°ÐµÑ.\n"
+            "ð¢ Ð¤Ð¸Ð»ÑÑÑÑ Ð¿ÑÐ¾Ð²ÐµÑÐµÐ½Ñ."
         )
 
         await update.message.reply_text(
@@ -1631,26 +1938,25 @@ async def test_monitor(
         await context.bot.send_message(
             chat_id=user_id,
             text=(
-                "📨 Тестовое уведомление: "
-                "отправка Telegram работает!"
+                "ð¨ Ð¢ÐµÑÑÐ¾Ð²Ð¾Ðµ ÑÐ²ÐµÐ´Ð¾Ð¼Ð»ÐµÐ½Ð¸Ðµ: "
+                "Ð¾ÑÐ¿ÑÐ°Ð²ÐºÐ° Telegram ÑÐ°Ð±Ð¾ÑÐ°ÐµÑ!"
             ),
         )
 
     except Exception as error:
         logger.exception(
-            "Ошибка теста мониторинга"
+            "ÐÑÐ¸Ð±ÐºÐ° ÑÐµÑÑÐ° Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³Ð°"
         )
 
         await update.message.reply_text(
-            f"🔴 Тест не пройден: "
+            f"ð´ Ð¢ÐµÑÑ Ð½Ðµ Ð¿ÑÐ¾Ð¹Ð´ÐµÐ½: "
             f"{type(error).__name__}: {safe(error)}",
             parse_mode=ParseMode.HTML,
             reply_markup=MAIN_MENU,
         )
 
-
 # ============================================================
-# МОНИТОРИНГ GOLD
+# ÐÐÐÐÐ¢ÐÐ ÐÐÐ GOLD
 # ============================================================
 
 async def monitor_loop(
@@ -1695,17 +2001,17 @@ async def monitor_loop(
         await application.bot.send_message(
             chat_id=user_id,
             text=(
-                "🟢 <b>МОНИТОРИНГ ЗАПУЩЕН</b>\n"
-                "━━━━━━━━━━━━━━━━━━\n"
-                f"⏱ Длительность: "
+                "ð¢ <b>ÐÐÐÐÐ¢ÐÐ ÐÐÐ ÐÐÐÐ£Ð©ÐÐ</b>\n"
+                "ââââââââââââââââââ\n"
+                f"â± ÐÐ»Ð¸ÑÐµÐ»ÑÐ½Ð¾ÑÑÑ: "
                 f"<b>{DURATIONS[duration]}</b>\n"
-                f"🔄 Проверка: каждые "
+                f"ð ÐÑÐ¾Ð²ÐµÑÐºÐ°: ÐºÐ°Ð¶Ð´ÑÐµ "
                 f"<b>{CHECK_INTERVALS[interval]}</b>\n"
-                f"📋 Уже существующих объявлений: "
+                f"ð Ð£Ð¶Ðµ ÑÑÑÐµÑÑÐ²ÑÑÑÐ¸Ñ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹: "
                 f"<b>{len(initial)}</b>\n"
-                f"🕑 Недавних объявлений: "
+                f"ð ÐÐµÐ´Ð°Ð²Ð½Ð¸Ñ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹: "
                 f"<b>{len(recent_initial)}</b>\n"
-                "🔔 Проверяю новые объявления и изменения цен."
+                "ð ÐÑÐ¾Ð²ÐµÑÑÑ Ð½Ð¾Ð²ÑÐµ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ñ Ð¸ Ð¸Ð·Ð¼ÐµÐ½ÐµÐ½Ð¸Ñ ÑÐµÐ½."
             ),
             parse_mode=ParseMode.HTML,
             reply_markup=MAIN_MENU,
@@ -1725,6 +2031,7 @@ async def monitor_loop(
                 disable_web_page_preview=True,
                 reply_markup=offer_keyboard(offer),
             )
+            await ask_finance_outcome(application.bot, user_id, offer)
 
         while (
             loop.time() < deadline
@@ -1802,6 +2109,7 @@ async def monitor_loop(
                         disable_web_page_preview=True,
                         reply_markup=offer_keyboard(offer),
                     )
+                    await ask_finance_outcome(application.bot, user_id, offer)
 
                     log_action(
                         user_id,
@@ -1844,6 +2152,7 @@ async def monitor_loop(
                             disable_web_page_preview=True,
                             reply_markup=offer_keyboard(offer),
                         )
+                        await ask_finance_outcome(application.bot, user_id, offer)
 
                         log_action(
                             user_id,
@@ -1853,14 +2162,14 @@ async def monitor_loop(
 
             except Exception:
                 logger.exception(
-                    "Ошибка проверки FunPay"
+                    "ÐÑÐ¸Ð±ÐºÐ° Ð¿ÑÐ¾Ð²ÐµÑÐºÐ¸ FunPay"
                 )
 
                 await application.bot.send_message(
                     chat_id=user_id,
                     text=(
-                        "⚠️ Ошибка проверки FunPay. "
-                        f"Повторю попытку через "
+                        "â ï¸ ÐÑÐ¸Ð±ÐºÐ° Ð¿ÑÐ¾Ð²ÐµÑÐºÐ¸ FunPay. "
+                        f"ÐÐ¾Ð²ÑÐ¾ÑÑ Ð¿Ð¾Ð¿ÑÑÐºÑ ÑÐµÑÐµÐ· "
                         f"{CHECK_INTERVALS[interval]}."
                     ),
                     reply_markup=MAIN_MENU,
@@ -1884,9 +2193,9 @@ async def monitor_loop(
                 pass
 
         final_text = (
-            "⛔ <b>МОНИТОРИНГ ОСТАНОВЛЕН</b>"
+            "â <b>ÐÐÐÐÐ¢ÐÐ ÐÐÐ ÐÐ¡Ð¢ÐÐÐÐÐÐÐ</b>"
             if stop_event.is_set()
-            else "🏁 <b>ВРЕМЯ МОНИТОРИНГА ЗАВЕРШИЛОСЬ</b>"
+            else "ð <b>ÐÐ ÐÐÐ¯ ÐÐÐÐÐ¢ÐÐ ÐÐÐÐ ÐÐÐÐÐ Ð¨ÐÐÐÐ¡Ð¬</b>"
         )
 
         await application.bot.send_message(
@@ -1898,14 +2207,14 @@ async def monitor_loop(
 
     except Exception:
         logger.exception(
-            "Не удалось начать мониторинг"
+            "ÐÐµ ÑÐ´Ð°Ð»Ð¾ÑÑ Ð½Ð°ÑÐ°ÑÑ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³"
         )
 
         await application.bot.send_message(
             chat_id=user_id,
             text=(
-                "⚠️ Не удалось начать мониторинг. "
-                "Проверь /diagnostic."
+                "â ï¸ ÐÐµ ÑÐ´Ð°Ð»Ð¾ÑÑ Ð½Ð°ÑÐ°ÑÑ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³. "
+                "ÐÑÐ¾Ð²ÐµÑÑ /diagnostic."
             ),
             reply_markup=MAIN_MENU,
         )
@@ -1924,7 +2233,6 @@ async def monitor_loop(
         if tasks.get(user_id) is asyncio.current_task():
             tasks.pop(user_id, None)
             stops.pop(user_id, None)
-
 
 async def start_monitor(
     update: Update,
@@ -1946,15 +2254,15 @@ async def start_monitor(
 
     if current_task and not current_task.done():
         await update.message.reply_text(
-            "⚠️ Твой мониторинг уже запущен. "
-            "Сначала останови его.",
+            "â ï¸ Ð¢Ð²Ð¾Ð¹ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³ ÑÐ¶Ðµ Ð·Ð°Ð¿ÑÑÐµÐ½. "
+            "Ð¡Ð½Ð°ÑÐ°Ð»Ð° Ð¾ÑÑÐ°Ð½Ð¾Ð²Ð¸ ÐµÐ³Ð¾.",
             reply_markup=MAIN_MENU,
         )
         return
 
     duration = context.user_data.get(
         "monitor_duration",
-        900,
+        21600,
     )
 
     interval = get_check_interval(
@@ -1977,12 +2285,11 @@ async def start_monitor(
     tasks[user_id] = task
 
     await update.message.reply_text(
-        f"⏳ Запускаю мониторинг на "
+        f"â³ ÐÐ°Ð¿ÑÑÐºÐ°Ñ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³ Ð½Ð° "
         f"{DURATIONS[duration]}. "
-        f"Интервал: {CHECK_INTERVALS[interval]}.",
+        f"ÐÐ½ÑÐµÑÐ²Ð°Ð»: {CHECK_INTERVALS[interval]}.",
         reply_markup=MAIN_MENU,
     )
-
 
 async def stop_monitor(
     update: Update,
@@ -2001,19 +2308,18 @@ async def stop_monitor(
         stop_event.set()
 
         await update.message.reply_text(
-            "⏳ Останавливаю твой мониторинг...",
+            "â³ ÐÑÑÐ°Ð½Ð°Ð²Ð»Ð¸Ð²Ð°Ñ ÑÐ²Ð¾Ð¹ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³...",
             reply_markup=MAIN_MENU,
         )
 
     else:
         await update.message.reply_text(
-            "Сейчас твой мониторинг не запущен.",
+            "Ð¡ÐµÐ¹ÑÐ°Ñ ÑÐ²Ð¾Ð¹ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³ Ð½Ðµ Ð·Ð°Ð¿ÑÑÐµÐ½.",
             reply_markup=MAIN_MENU,
         )
 
-
 # ============================================================
-# НАСТРОЙКИ
+# ÐÐÐ¡Ð¢Ð ÐÐÐÐ
 # ============================================================
 
 async def begin_setting(
@@ -2026,16 +2332,16 @@ async def begin_setting(
 
     if setting == "price_min":
         text = (
-            "💰 Введи минимальную цену за 1 Gold.\n"
-            "Например: 0.10\n"
-            "Для отмены нажми «⬅️ Главное меню»."
+            "ð° ÐÐ²ÐµÐ´Ð¸ Ð¼Ð¸Ð½Ð¸Ð¼Ð°Ð»ÑÐ½ÑÑ ÑÐµÐ½Ñ Ð·Ð° 1 Gold.\n"
+            "ÐÐ°Ð¿ÑÐ¸Ð¼ÐµÑ: 0.10\n"
+            "ÐÐ»Ñ Ð¾ÑÐ¼ÐµÐ½Ñ Ð½Ð°Ð¶Ð¼Ð¸ Â«â¬ï¸ ÐÐ»Ð°Ð²Ð½Ð¾Ðµ Ð¼ÐµÐ½ÑÂ»."
         )
 
     elif setting == "amount_min":
         text = (
-            "📦 Введи минимальное количество Gold.\n"
-            "Например: 10\n"
-            "Для отмены нажми «⬅️ Главное меню»."
+            "ð¦ ÐÐ²ÐµÐ´Ð¸ Ð¼Ð¸Ð½Ð¸Ð¼Ð°Ð»ÑÐ½Ð¾Ðµ ÐºÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾ Gold.\n"
+            "ÐÐ°Ð¿ÑÐ¸Ð¼ÐµÑ: 10\n"
+            "ÐÐ»Ñ Ð¾ÑÐ¼ÐµÐ½Ñ Ð½Ð°Ð¶Ð¼Ð¸ Â«â¬ï¸ ÐÐ»Ð°Ð²Ð½Ð¾Ðµ Ð¼ÐµÐ½ÑÂ»."
         )
 
     else:
@@ -2045,7 +2351,6 @@ async def begin_setting(
         text,
         reply_markup=SETTINGS_MENU,
     )
-
 
 async def receive_setting_value(
     update,
@@ -2081,7 +2386,7 @@ async def receive_setting_value(
 
     except ValueError:
         await update.message.reply_text(
-            "❌ Введи корректное положительное число."
+            "â ÐÐ²ÐµÐ´Ð¸ ÐºÐ¾ÑÑÐµÐºÑÐ½Ð¾Ðµ Ð¿Ð¾Ð»Ð¾Ð¶Ð¸ÑÐµÐ»ÑÐ½Ð¾Ðµ ÑÐ¸ÑÐ»Ð¾."
         )
         return True
 
@@ -2090,7 +2395,7 @@ async def receive_setting_value(
         context.user_data["setting"] = "price_max"
 
         await update.message.reply_text(
-            "Теперь введи максимальную цену за 1 Gold."
+            "Ð¢ÐµÐ¿ÐµÑÑ Ð²Ð²ÐµÐ´Ð¸ Ð¼Ð°ÐºÑÐ¸Ð¼Ð°Ð»ÑÐ½ÑÑ ÑÐµÐ½Ñ Ð·Ð° 1 Gold."
         )
 
     elif setting == "price_max":
@@ -2098,8 +2403,8 @@ async def receive_setting_value(
 
         if value < min_value:
             await update.message.reply_text(
-                "Максимальная цена не может быть "
-                "меньше минимальной."
+                "ÐÐ°ÐºÑÐ¸Ð¼Ð°Ð»ÑÐ½Ð°Ñ ÑÐµÐ½Ð° Ð½Ðµ Ð¼Ð¾Ð¶ÐµÑ Ð±ÑÑÑ "
+                "Ð¼ÐµÐ½ÑÑÐµ Ð¼Ð¸Ð½Ð¸Ð¼Ð°Ð»ÑÐ½Ð¾Ð¹."
             )
             return True
 
@@ -2119,7 +2424,7 @@ async def receive_setting_value(
         context.user_data.pop("temp_min", None)
 
         await update.message.reply_text(
-            "✅ Диапазон цены сохранён!\n\n"
+            "â ÐÐ¸Ð°Ð¿Ð°Ð·Ð¾Ð½ ÑÐµÐ½Ñ ÑÐ¾ÑÑÐ°Ð½ÑÐ½!\n\n"
             + settings_text(user_id, context),
             parse_mode=ParseMode.HTML,
             reply_markup=MAIN_MENU,
@@ -2130,7 +2435,7 @@ async def receive_setting_value(
         context.user_data["setting"] = "amount_max"
 
         await update.message.reply_text(
-            "Теперь введи максимальное количество Gold."
+            "Ð¢ÐµÐ¿ÐµÑÑ Ð²Ð²ÐµÐ´Ð¸ Ð¼Ð°ÐºÑÐ¸Ð¼Ð°Ð»ÑÐ½Ð¾Ðµ ÐºÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾ Gold."
         )
 
     elif setting == "amount_max":
@@ -2138,8 +2443,8 @@ async def receive_setting_value(
 
         if value < min_value:
             await update.message.reply_text(
-                "Максимальное количество не может быть "
-                "меньше минимального."
+                "ÐÐ°ÐºÑÐ¸Ð¼Ð°Ð»ÑÐ½Ð¾Ðµ ÐºÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾ Ð½Ðµ Ð¼Ð¾Ð¶ÐµÑ Ð±ÑÑÑ "
+                "Ð¼ÐµÐ½ÑÑÐµ Ð¼Ð¸Ð½Ð¸Ð¼Ð°Ð»ÑÐ½Ð¾Ð³Ð¾."
             )
             return True
 
@@ -2159,7 +2464,7 @@ async def receive_setting_value(
         context.user_data.pop("temp_min", None)
 
         await update.message.reply_text(
-            "✅ Количество сохранено!\n\n"
+            "â ÐÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾ ÑÐ¾ÑÑÐ°Ð½ÐµÐ½Ð¾!\n\n"
             + settings_text(user_id, context),
             parse_mode=ParseMode.HTML,
             reply_markup=MAIN_MENU,
@@ -2167,9 +2472,8 @@ async def receive_setting_value(
 
     return True
 
-
 # ============================================================
-# ДОСТУП И АДМИНИСТРИРОВАНИЕ
+# ÐÐÐ¡Ð¢Ð£Ð Ð ÐÐÐÐÐÐÐ¡Ð¢Ð ÐÐ ÐÐÐÐÐÐ
 # ============================================================
 
 async def activate(
@@ -2180,13 +2484,13 @@ async def activate(
 
     if allowed_user(user_id):
         await update.message.reply_text(
-            "У тебя уже есть доступ."
+            "Ð£ ÑÐµÐ±Ñ ÑÐ¶Ðµ ÐµÑÑÑ Ð´Ð¾ÑÑÑÐ¿."
         )
         return
 
     if not context.args:
         await update.message.reply_text(
-            "Формат: /activate ТВОЙ_КЛЮЧ"
+            "Ð¤Ð¾ÑÐ¼Ð°Ñ: /activate Ð¢ÐÐÐ_ÐÐÐ®Ð§"
         )
         return
 
@@ -2202,7 +2506,7 @@ async def activate(
 
         if not exists:
             await update.message.reply_text(
-                "❌ Ключ недействителен или уже использован."
+                "â ÐÐ»ÑÑ Ð½ÐµÐ´ÐµÐ¹ÑÑÐ²Ð¸ÑÐµÐ»ÐµÐ½ Ð¸Ð»Ð¸ ÑÐ¶Ðµ Ð¸ÑÐ¿Ð¾Ð»ÑÐ·Ð¾Ð²Ð°Ð½."
             )
             return
 
@@ -2222,10 +2526,9 @@ async def activate(
     ensure_settings(user_id)
 
     await update.message.reply_text(
-        "✅ Доступ активирован! Теперь нажми /start.",
+        "â ÐÐ¾ÑÑÑÐ¿ Ð°ÐºÑÐ¸Ð²Ð¸ÑÐ¾Ð²Ð°Ð½! Ð¢ÐµÐ¿ÐµÑÑ Ð½Ð°Ð¶Ð¼Ð¸ /start.",
         reply_markup=MAIN_MENU,
     )
-
 
 async def genkey(
     update: Update,
@@ -2243,13 +2546,12 @@ async def genkey(
         )
 
     await update.message.reply_text(
-        f"🔑 Одноразовый ключ доступа:\n"
+        f"ð ÐÐ´Ð½Ð¾ÑÐ°Ð·Ð¾Ð²ÑÐ¹ ÐºÐ»ÑÑ Ð´Ð¾ÑÑÑÐ¿Ð°:\n"
         f"<code>{safe(key)}</code>\n"
-        "Отправь его только тому пользователю, "
-        "которому выдаёшь доступ.",
+        "ÐÑÐ¿ÑÐ°Ð²Ñ ÐµÐ³Ð¾ ÑÐ¾Ð»ÑÐºÐ¾ ÑÐ¾Ð¼Ñ Ð¿Ð¾Ð»ÑÐ·Ð¾Ð²Ð°ÑÐµÐ»Ñ, "
+        "ÐºÐ¾ÑÐ¾ÑÐ¾Ð¼Ñ Ð²ÑÐ´Ð°ÑÑÑ Ð´Ð¾ÑÑÑÐ¿.",
         parse_mode=ParseMode.HTML,
     )
-
 
 async def users_list(
     update: Update,
@@ -2269,16 +2571,16 @@ async def users_list(
 
     if not rows:
         await update.message.reply_text(
-            "Пока нет активированных пользователей."
+            "ÐÐ¾ÐºÐ° Ð½ÐµÑ Ð°ÐºÑÐ¸Ð²Ð¸ÑÐ¾Ð²Ð°Ð½Ð½ÑÑ Ð¿Ð¾Ð»ÑÐ·Ð¾Ð²Ð°ÑÐµÐ»ÐµÐ¹."
         )
         return
 
     lines = [
-        "👥 <b>ПОЛЬЗОВАТЕЛИ С ДОСТУПОМ</b>"
+        "ð¥ <b>ÐÐÐÐ¬ÐÐÐÐÐ¢ÐÐÐ Ð¡ ÐÐÐ¡Ð¢Ð£ÐÐÐ</b>"
     ]
 
     lines.extend(
-        f"• <code>{uid}</code> — {safe(activated)}"
+        f"â¢ <code>{uid}</code> â {safe(activated)}"
         for uid, activated in rows
     )
 
@@ -2286,7 +2588,6 @@ async def users_list(
         "\n".join(lines),
         parse_mode=ParseMode.HTML,
     )
-
 
 async def revoke_user(
     update: Update,
@@ -2297,7 +2598,7 @@ async def revoke_user(
 
     if not context.args:
         await update.message.reply_text(
-            "Формат: /revoke TELEGRAM_ID"
+            "Ð¤Ð¾ÑÐ¼Ð°Ñ: /revoke TELEGRAM_ID"
         )
         return
 
@@ -2306,13 +2607,13 @@ async def revoke_user(
 
     except ValueError:
         await update.message.reply_text(
-            "Telegram ID должен быть числом."
+            "Telegram ID Ð´Ð¾Ð»Ð¶ÐµÐ½ Ð±ÑÑÑ ÑÐ¸ÑÐ»Ð¾Ð¼."
         )
         return
 
     if target == OWNER_ID:
         await update.message.reply_text(
-            "Нельзя отзывать доступ у владельца."
+            "ÐÐµÐ»ÑÐ·Ñ Ð¾ÑÐ·ÑÐ²Ð°ÑÑ Ð´Ð¾ÑÑÑÐ¿ Ñ Ð²Ð»Ð°Ð´ÐµÐ»ÑÑÐ°."
         )
         return
 
@@ -2331,9 +2632,8 @@ async def revoke_user(
         stops[target].set()
 
     await update.message.reply_text(
-        f"Доступ для {target} отозван."
+        f"ÐÐ¾ÑÑÑÐ¿ Ð´Ð»Ñ {target} Ð¾ÑÐ¾Ð·Ð²Ð°Ð½."
     )
-
 
 async def action_history(
     update: Update,
@@ -2358,17 +2658,17 @@ async def action_history(
 
     if not rows:
         await update.message.reply_text(
-            "История действий пока пуста."
+            "ÐÑÑÐ¾ÑÐ¸Ñ Ð´ÐµÐ¹ÑÑÐ²Ð¸Ð¹ Ð¿Ð¾ÐºÐ° Ð¿ÑÑÑÐ°."
         )
         return
 
     lines = [
-        "📜 <b>ПОСЛЕДНИЕ ДЕЙСТВИЯ</b>"
+        "ð <b>ÐÐÐ¡ÐÐÐÐÐÐ ÐÐÐÐ¡Ð¢ÐÐÐ¯</b>"
     ]
 
     lines.extend(
-        f"• {safe(action)} · "
-        f"объявление <code>{safe(offer_id)}</code> · "
+        f"â¢ {safe(action)} Â· "
+        f"Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ðµ <code>{safe(offer_id)}</code> Â· "
         f"{safe(created)}"
         for offer_id, action, created in rows
     )
@@ -2378,7 +2678,6 @@ async def action_history(
         parse_mode=ParseMode.HTML,
     )
 
-
 async def skip_offer(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -2386,7 +2685,7 @@ async def skip_offer(
     query = update.callback_query
 
     await query.answer(
-        "Объявление пропущено."
+        "ÐÐ±ÑÑÐ²Ð»ÐµÐ½Ð¸Ðµ Ð¿ÑÐ¾Ð¿ÑÑÐµÐ½Ð¾."
     )
 
     offer_id = (
@@ -2409,9 +2708,8 @@ async def skip_offer(
     except Exception:
         pass
 
-
 # ============================================================
-# ОСНОВНЫЕ КОМАНДЫ И МЕНЮ
+# ÐÐ¡ÐÐÐÐÐ«Ð ÐÐÐÐÐÐÐ« Ð ÐÐÐÐ®
 # ============================================================
 
 async def start(
@@ -2422,9 +2720,9 @@ async def start(
 
     if not allowed_user(user_id):
         await update.message.reply_text(
-            "🔐 Доступ закрыт.\n"
-            "Для активации введи: /activate КЛЮЧ\n"
-            "Ключ можно получить у администратора."
+            "ð ÐÐ¾ÑÑÑÐ¿ Ð·Ð°ÐºÑÑÑ.\n"
+            "ÐÐ»Ñ Ð°ÐºÑÐ¸Ð²Ð°ÑÐ¸Ð¸ Ð²Ð²ÐµÐ´Ð¸: /activate ÐÐÐ®Ð§\n"
+            "ÐÐ»ÑÑ Ð¼Ð¾Ð¶Ð½Ð¾ Ð¿Ð¾Ð»ÑÑÐ¸ÑÑ Ñ Ð°Ð´Ð¼Ð¸Ð½Ð¸ÑÑÑÐ°ÑÐ¾ÑÐ°."
         )
         return
 
@@ -2432,24 +2730,23 @@ async def start(
 
     context.user_data.setdefault(
         "monitor_duration",
-        900,
+        21600,
     )
 
     await update.message.reply_text(
-        "🪙 <b>STANDOFF 2 GOLD FINDER</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "🔎 Поиск публичных объявлений FunPay\n"
-        "💰 Фильтр по цене\n"
-        "📦 Фильтр по количеству Gold\n"
-        "🚀 Индивидуальный мониторинг\n"
-        "🕑 Поиск недавно опубликованных объявлений\n"
-        "🔔 Уведомления с кнопкой перехода на FunPay\n"
-        "🎯 Снайпер похожих объявлений и цен\n\n"
-        "Покупку и оплату ты подтверждаешь самостоятельно.",
+        "ðª <b>STANDOFF 2 GOLD FINDER</b>\n"
+        "ââââââââââââââââââ\n"
+        "ð ÐÐ¾Ð¸ÑÐº Ð¿ÑÐ±Ð»Ð¸ÑÐ½ÑÑ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹ FunPay\n"
+        "ð° Ð¤Ð¸Ð»ÑÑÑ Ð¿Ð¾ ÑÐµÐ½Ðµ\n"
+        "ð¦ Ð¤Ð¸Ð»ÑÑÑ Ð¿Ð¾ ÐºÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ñ Gold\n"
+        "ð ÐÐ½Ð´Ð¸Ð²Ð¸Ð´ÑÐ°Ð»ÑÐ½ÑÐ¹ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³\n"
+        "ð ÐÐ¾Ð¸ÑÐº Ð½ÐµÐ´Ð°Ð²Ð½Ð¾ Ð¾Ð¿ÑÐ±Ð»Ð¸ÐºÐ¾Ð²Ð°Ð½Ð½ÑÑ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹\n"
+        "ð Ð£Ð²ÐµÐ´Ð¾Ð¼Ð»ÐµÐ½Ð¸Ñ Ñ ÐºÐ½Ð¾Ð¿ÐºÐ¾Ð¹ Ð¿ÐµÑÐµÑÐ¾Ð´Ð° Ð½Ð° FunPay\n"
+        "ð¯ Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ Ð¿Ð¾ÑÐ¾Ð¶Ð¸Ñ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ð¹ Ð¸ ÑÐµÐ½\n\n"
+        "ÐÐ¾ÐºÑÐ¿ÐºÑ Ð¸ Ð¾Ð¿Ð»Ð°ÑÑ ÑÑ Ð¿Ð¾Ð´ÑÐ²ÐµÑÐ¶Ð´Ð°ÐµÑÑ ÑÐ°Ð¼Ð¾ÑÑÐ¾ÑÑÐµÐ»ÑÐ½Ð¾.",
         parse_mode=ParseMode.HTML,
         reply_markup=MAIN_MENU,
     )
-
 
 async def status(
     update: Update,
@@ -2466,7 +2763,6 @@ async def status(
         reply_markup=MAIN_MENU,
     )
 
-
 async def cancel(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -2478,10 +2774,9 @@ async def cancel(
     context.user_data.pop("temp_min", None)
 
     await update.message.reply_text(
-        "Настройка отменена.",
+        "ÐÐ°ÑÑÑÐ¾Ð¹ÐºÐ° Ð¾ÑÐ¼ÐµÐ½ÐµÐ½Ð°.",
         reply_markup=MAIN_MENU,
     )
-
 
 async def handle_text(
     update: Update,
@@ -2494,7 +2789,15 @@ async def handle_text(
 
     text_value = update.message.text.strip()
 
-    if text_value == "🔎 Найти объявления":
+    if await handle_finance_expense(update, context):
+        return
+
+    if text_value == "ð° Ð¤Ð¸Ð½Ð°Ð½ÑÐ¾Ð²ÑÐ¹ ÑÑÑÑ":
+        context.user_data.pop("setting", None)
+        await show_finance(update.message, user_id, "all")
+        return
+
+    if text_value == "ð ÐÐ°Ð¹ÑÐ¸ Ð¾Ð±ÑÑÐ²Ð»ÐµÐ½Ð¸Ñ":
         context.user_data.pop("setting", None)
 
         await send_search_results(
@@ -2503,7 +2806,7 @@ async def handle_text(
         )
         return
 
-    if text_value == "🎯 Снайпер предметов":
+    if text_value == "ð¯ Ð¡Ð½Ð°Ð¹Ð¿ÐµÑ Ð¿ÑÐµÐ´Ð¼ÐµÑÐ¾Ð²":
         context.user_data.pop("setting", None)
 
         await scan_items(
@@ -2512,7 +2815,7 @@ async def handle_text(
         )
         return
 
-    if text_value == "🚀 Запустить":
+    if text_value == "ð ÐÐ°Ð¿ÑÑÑÐ¸ÑÑ":
         context.user_data.pop("setting", None)
 
         await start_monitor(
@@ -2521,7 +2824,7 @@ async def handle_text(
         )
         return
 
-    if text_value == "⛔ Остановить":
+    if text_value == "â ÐÑÑÐ°Ð½Ð¾Ð²Ð¸ÑÑ":
         context.user_data.pop("setting", None)
 
         await stop_monitor(
@@ -2530,7 +2833,7 @@ async def handle_text(
         )
         return
 
-    if text_value == "🧪 Тест мониторинга":
+    if text_value == "ð§ª Ð¢ÐµÑÑ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³Ð°":
         context.user_data.pop("setting", None)
 
         await test_monitor(
@@ -2539,16 +2842,16 @@ async def handle_text(
         )
         return
 
-    if text_value == "⚙️ Настройки":
+    if text_value == "âï¸ ÐÐ°ÑÑÑÐ¾Ð¹ÐºÐ¸":
         context.user_data.pop("setting", None)
 
         await update.message.reply_text(
-            "Выбери, что хочешь изменить:",
+            "ÐÑÐ±ÐµÑÐ¸, ÑÑÐ¾ ÑÐ¾ÑÐµÑÑ Ð¸Ð·Ð¼ÐµÐ½Ð¸ÑÑ:",
             reply_markup=SETTINGS_MENU,
         )
         return
 
-    if text_value == "💰 Изменить цену":
+    if text_value == "ð° ÐÐ·Ð¼ÐµÐ½Ð¸ÑÑ ÑÐµÐ½Ñ":
         await begin_setting(
             update,
             context,
@@ -2556,7 +2859,7 @@ async def handle_text(
         )
         return
 
-    if text_value == "📦 Изменить количество":
+    if text_value == "ð¦ ÐÐ·Ð¼ÐµÐ½Ð¸ÑÑ ÐºÐ¾Ð»Ð¸ÑÐµÑÑÐ²Ð¾":
         await begin_setting(
             update,
             context,
@@ -2564,7 +2867,7 @@ async def handle_text(
         )
         return
 
-    if text_value == "🔄 Интервал обновления":
+    if text_value == "ð ÐÐ½ÑÐµÑÐ²Ð°Ð» Ð¾Ð±Ð½Ð¾Ð²Ð»ÐµÐ½Ð¸Ñ":
         context.user_data.pop("setting", None)
 
         current = get_check_interval(
@@ -2572,9 +2875,9 @@ async def handle_text(
         )
 
         await update.message.reply_text(
-            "🔄 <b>ИНТЕРВАЛ ОБНОВЛЕНИЯ</b>\n\n"
-            f"Сейчас: <b>{CHECK_INTERVALS[current]}</b>\n\n"
-            "Выбери, как часто проверять FunPay:",
+            "ð <b>ÐÐÐ¢ÐÐ ÐÐÐ ÐÐÐÐÐÐÐÐÐÐ¯</b>\n\n"
+            f"Ð¡ÐµÐ¹ÑÐ°Ñ: <b>{CHECK_INTERVALS[current]}</b>\n\n"
+            "ÐÑÐ±ÐµÑÐ¸, ÐºÐ°Ðº ÑÐ°ÑÑÐ¾ Ð¿ÑÐ¾Ð²ÐµÑÑÑÑ FunPay:",
             parse_mode=ParseMode.HTML,
             reply_markup=INTERVAL_MENU,
         )
@@ -2592,20 +2895,20 @@ async def handle_text(
         context.user_data.pop("setting", None)
 
         await update.message.reply_text(
-            f"✅ Интервал установлен: "
+            f"â ÐÐ½ÑÐµÑÐ²Ð°Ð» ÑÑÑÐ°Ð½Ð¾Ð²Ð»ÐµÐ½: "
             f"<b>{text_value}</b>\n"
-            "Новая настройка применится при следующем "
-            "запуске мониторинга.",
+            "ÐÐ¾Ð²Ð°Ñ Ð½Ð°ÑÑÑÐ¾Ð¹ÐºÐ° Ð¿ÑÐ¸Ð¼ÐµÐ½Ð¸ÑÑÑ Ð¿ÑÐ¸ ÑÐ»ÐµÐ´ÑÑÑÐµÐ¼ "
+            "Ð·Ð°Ð¿ÑÑÐºÐµ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³Ð°.",
             parse_mode=ParseMode.HTML,
             reply_markup=MAIN_MENU,
         )
         return
 
-    if text_value == "⏱ Длительность":
+    if text_value == "â± ÐÐ»Ð¸ÑÐµÐ»ÑÐ½Ð¾ÑÑÑ":
         context.user_data.pop("setting", None)
 
         await update.message.reply_text(
-            "⏱ Выбери длительность мониторинга:",
+            "â± ÐÑÐ±ÐµÑÐ¸ Ð´Ð»Ð¸ÑÐµÐ»ÑÐ½Ð¾ÑÑÑ Ð¼Ð¾Ð½Ð¸ÑÐ¾ÑÐ¸Ð½Ð³Ð°:",
             reply_markup=DURATION_MENU,
         )
         return
@@ -2616,15 +2919,15 @@ async def handle_text(
         )
 
         await update.message.reply_text(
-            f"✅ Длительность установлена: "
+            f"â ÐÐ»Ð¸ÑÐµÐ»ÑÐ½Ð¾ÑÑÑ ÑÑÑÐ°Ð½Ð¾Ð²Ð»ÐµÐ½Ð°: "
             f"<b>{text_value}</b>\n"
-            "Теперь нажми «🚀 Запустить».",
+            "Ð¢ÐµÐ¿ÐµÑÑ Ð½Ð°Ð¶Ð¼Ð¸ Â«ð ÐÐ°Ð¿ÑÑÑÐ¸ÑÑÂ».",
             parse_mode=ParseMode.HTML,
             reply_markup=MAIN_MENU,
         )
         return
 
-    if text_value == "📋 Мои фильтры":
+    if text_value == "ð ÐÐ¾Ð¸ ÑÐ¸Ð»ÑÑÑÑ":
         context.user_data.pop("setting", None)
 
         await update.message.reply_text(
@@ -2634,12 +2937,12 @@ async def handle_text(
         )
         return
 
-    if text_value == "⬅️ Главное меню":
+    if text_value == "â¬ï¸ ÐÐ»Ð°Ð²Ð½Ð¾Ðµ Ð¼ÐµÐ½Ñ":
         context.user_data.pop("setting", None)
         context.user_data.pop("temp_min", None)
 
         await update.message.reply_text(
-            "Главное меню:",
+            "ÐÐ»Ð°Ð²Ð½Ð¾Ðµ Ð¼ÐµÐ½Ñ:",
             reply_markup=MAIN_MENU,
         )
         return
@@ -2651,25 +2954,24 @@ async def handle_text(
 
     if not handled:
         await update.message.reply_text(
-            "Выбери действие с помощью кнопок "
-            "под строкой ввода.",
+            "ÐÑÐ±ÐµÑÐ¸ Ð´ÐµÐ¹ÑÑÐ²Ð¸Ðµ Ñ Ð¿Ð¾Ð¼Ð¾ÑÑÑ ÐºÐ½Ð¾Ð¿Ð¾Ðº "
+            "Ð¿Ð¾Ð´ ÑÑÑÐ¾ÐºÐ¾Ð¹ Ð²Ð²Ð¾Ð´Ð°.",
             reply_markup=MAIN_MENU,
         )
 
-
 # ============================================================
-# ЗАПУСК
+# ÐÐÐÐ£Ð¡Ð
 # ============================================================
 
 def main():
     if not BOT_TOKEN:
         raise RuntimeError(
-            "Не задан BOT_TOKEN в переменных окружения"
+            "ÐÐµ Ð·Ð°Ð´Ð°Ð½ BOT_TOKEN Ð² Ð¿ÐµÑÐµÐ¼ÐµÐ½Ð½ÑÑ Ð¾ÐºÑÑÐ¶ÐµÐ½Ð¸Ñ"
         )
 
     if not OWNER_ID:
         raise RuntimeError(
-            "Не задан OWNER_ID в переменных окружения"
+            "ÐÐµ Ð·Ð°Ð´Ð°Ð½ OWNER_ID Ð² Ð¿ÐµÑÐµÐ¼ÐµÐ½Ð½ÑÑ Ð¾ÐºÑÑÐ¶ÐµÐ½Ð¸Ñ"
         )
 
     init_db()
@@ -2722,6 +3024,13 @@ def main():
 
     app.add_handler(
         CallbackQueryHandler(
+            finance_callback,
+            pattern=r"^(finout:|finfee:|finperiod:)",
+        )
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
             skip_offer,
             pattern=r"^skip:",
         )
@@ -2735,13 +3044,12 @@ def main():
     )
 
     logger.info(
-        "Standoff 2 Gold Finder + Item Sniper запущен"
+        "Standoff 2 Gold Finder + Item Sniper Ð·Ð°Ð¿ÑÑÐµÐ½"
     )
 
     app.run_polling(
         drop_pending_updates=True
     )
-
 
 if __name__ == "__main__":
     main()
