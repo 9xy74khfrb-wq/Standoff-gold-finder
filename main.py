@@ -567,6 +567,44 @@ async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if value not in {"success", "neutral", "refund"}:
             await query.answer("Некорректный вариант.", show_alert=True)
             return
+        if value in {"neutral", "refund"}:
+            # Для нейтрального исхода и возврата завершаем опрос сразу:
+            # не спрашиваем комиссию и расходы, но сохраняем сам результат.
+            with db_connect() as db:
+                pending = db.execute(
+                    """
+                    SELECT offer_id, gold_amount FROM finance_pending
+                    WHERE id=? AND user_id=? AND outcome IS NULL
+                    """,
+                    (pending_id, user_id),
+                ).fetchone()
+                if not pending:
+                    await query.answer("Эта анкета уже заполнена или устарела.", show_alert=True)
+                    return
+                db.execute(
+                    """
+                    INSERT INTO finance_deals
+                    (user_id, offer_id, gold_amount, outcome, commission_covered,
+                     expense, revenue, profit)
+                    VALUES (?, ?, ?, ?, 0, 0, 0, 0)
+                    """,
+                    (user_id, pending[0], pending[1], value),
+                )
+                db.execute(
+                    "DELETE FROM finance_pending WHERE id=? AND user_id=?",
+                    (pending_id, user_id),
+                )
+            await query.answer()
+            # Закрываем исходные кнопки, чтобы опрос визуально завершился
+            # и пользователь не мог повторно выбрать исход.
+            await query.edit_message_reply_markup(reply_markup=None)
+            if value == "refund":
+                confirmation = "↩️ Возврат записан в учёт. Дополнительный опрос завершён."
+            else:
+                confirmation = "➖ Нейтральная сделка записана в учёт. Дополнительный опрос завершён."
+            await query.message.reply_text(confirmation)
+            return
+
         with db_connect() as db:
             cursor = db.execute(
                 """
@@ -636,30 +674,50 @@ async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def handle_finance_expense(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.message
-    if not message or not message.reply_to_message:
-        return False
-    user_id = update.effective_user.id
-    reply_id = message.reply_to_message.message_id
-    with db_connect() as db:
-        pending = db.execute(
-            """
-            SELECT id, offer_id, gold_amount, outcome, commission_covered
-            FROM finance_pending
-            WHERE user_id=? AND expense_prompt_message_id=?
-            """,
-            (user_id, reply_id),
-        ).fetchone()
-    if not pending:
+    if not message or not message.text:
         return False
 
-    raw = (message.text or "").strip().replace(",", ".").replace(" ", "")
+    user_id = update.effective_user.id
+    raw = message.text.strip().replace(",", ".").replace(" ", "")
+
+    # Сначала проверяем, что пользователь действительно отправил сумму.
+    # Это не позволяет перехватывать нажатия кнопок главного меню.
     try:
         expense = float(raw)
         if not (expense >= 0 and expense < float("inf")):
             raise ValueError
     except ValueError:
-        await message.reply_text("Введи неотрицательную сумму, например 40 или 40,50.")
-        return True
+        return False
+
+    with db_connect() as db:
+        pending = None
+        # Предпочитаем точный ответ на ForceReply, если Telegram передал reply_to_message.
+        if message.reply_to_message:
+            pending = db.execute(
+                """
+                SELECT id, offer_id, gold_amount, outcome, commission_covered
+                FROM finance_pending
+                WHERE user_id=? AND expense_prompt_message_id=?
+                """,
+                (user_id, message.reply_to_message.message_id),
+            ).fetchone()
+
+        # На некоторых клиентах Telegram число отправляется без reply-связи.
+        # В таком случае привязываем его к последнему ожидающему ввода опросу.
+        if not pending:
+            pending = db.execute(
+                """
+                SELECT id, offer_id, gold_amount, outcome, commission_covered
+                FROM finance_pending
+                WHERE user_id=? AND expense_prompt_message_id IS NOT NULL
+                  AND outcome IS NOT NULL AND commission_covered IS NOT NULL
+                ORDER BY id DESC LIMIT 1
+                """,
+                (user_id,),
+            ).fetchone()
+
+    if not pending:
+        return False
 
     pending_id, offer_id, gold_amount, outcome, covered = pending
     remaining_gold = gold_amount * (0.8 if covered else 0.64)
@@ -967,9 +1025,6 @@ def fetch_page():
     )
 
     response.raise_for_status()
-    # FunPay отдаёт HTML в UTF-8; задаём кодировку явно, чтобы
-    # символ рубля и русские подписи не терялись при разборе.
-    response.encoding = "utf-8"
 
     return response
 
@@ -984,7 +1039,6 @@ def fetch_offers():
     rows = soup.select("a.tc-item")
     offers = []
     skipped_currency = 0
-    currency_examples = []
 
     logger.info(
         "FunPay Gold: карточек найдено: %s",
@@ -1012,8 +1066,6 @@ def fetch_offers():
 
         if not is_rub:
             skipped_currency += 1
-            if len(currency_examples) < 5:
-                currency_examples.append(price_text[:80])
             continue
 
         price = parse_number(price_text)
@@ -1130,11 +1182,9 @@ def fetch_offers():
     )
 
     if not offers and rows and skipped_currency:
-        examples = "; ".join(currency_examples) or "не удалось прочитать цену"
         raise ValueError(
-            "FunPay загрузил объявления, но цены отображаются не в RUB. "
-            f"Примеры цен со страницы: {examples}. "
-            "Проверь, что валюта FunPay установлена в RUB, затем повтори тест."
+            "FunPay вернул цены не в рублях. "
+            "Проверь валюту страницы FunPay."
         )
 
     return offers
