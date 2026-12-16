@@ -17,64 +17,49 @@ jobs:
     timeout-minutes: 360
 
     steps:
+      # 1. Загружаем основной репозиторий
       - name: Download repository
         uses: actions/checkout@v4
 
+      # 2. Устанавливаем Python
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Restore financial database
+      # 3. Восстанавливаем постоянную базу данных
+      - name: Restore database
         run: |
           git fetch origin bot-data:refs/remotes/origin/bot-data || true
 
           if git cat-file -e origin/bot-data:settings.db 2>/dev/null; then
             git show origin/bot-data:settings.db > settings.db
-            echo "Database restored"
+            echo "Database successfully restored"
           else
-            echo "No previous database, creating a new one"
+            echo "No previous database found"
+            echo "The bot will create a new database"
           fi
 
-      - name: Reset financial accounting
-        run: |
-          python - <<'PY'
-          import sqlite3
-          import os
-
-          if os.path.exists("settings.db"):
-              db = sqlite3.connect("settings.db")
-              for table in ("finance_deals", "finance_pending"):
-                  exists = db.execute(
-                      "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
-                      (table,)
-                  ).fetchone()
-
-                  if exists:
-                      db.execute(f"DELETE FROM {table}")
-
-              db.commit()
-              db.close()
-              print("Financial accounting reset")
-          else:
-              print("Database will be created by the bot")
-          PY
-
+      # 4. Устанавливаем зависимости
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
 
+      # 5. Запускаем бота
       - name: Run bot
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           OWNER_ID: ${{ secrets.OWNER_ID }}
-        run: timeout --signal=INT --kill-after=30s 345m python -u main.py
+        run: |
+          timeout --signal=INT --kill-after=30s 345m python -u main.py
 
-      - name: Save financial database
+      # 6. Сохраняем базу после завершения работы
+      - name: Save database
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ ! -f settings.db ]; then
+          if [ ! -f "$GITHUB_WORKSPACE/settings.db" ]; then
             echo "Database not found"
             exit 1
           fi
@@ -82,25 +67,31 @@ jobs:
           mkdir -p /tmp/dbrepo
           cd /tmp/dbrepo
 
+          # Создаём временный репозиторий для базы
           git init -b bot-data
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
 
+          # Загружаем предыдущую версию базы
           git fetch origin bot-data:refs/remotes/origin/bot-data || true
 
           if git show-ref --verify --quiet refs/remotes/origin/bot-data; then
             git reset --hard origin/bot-data
           fi
 
+          # Копируем актуальную базу
           cp "$GITHUB_WORKSPACE/settings.db" settings.db
 
+          # Проверяем изменения
           git add settings.db
 
           if ! git diff --cached --quiet; then
-            git commit -m "Reset financial accounting and update database"
+            git commit -m "Update persistent bot database"
             git push origin HEAD:bot-data
+            echo "Database successfully saved"
           else
-            echo "Database unchanged"
+            echo "Database has not changed"
           fi
