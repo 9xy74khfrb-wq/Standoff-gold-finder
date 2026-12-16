@@ -36,6 +36,30 @@ jobs:
             echo "No previous database, creating a new one"
           fi
 
+      - name: Reset financial accounting
+        run: |
+          python - <<'PY'
+          import sqlite3
+          import os
+
+          if os.path.exists("settings.db"):
+              db = sqlite3.connect("settings.db")
+              for table in ("finance_deals", "finance_pending"):
+                  exists = db.execute(
+                      "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                      (table,)
+                  ).fetchone()
+
+                  if exists:
+                      db.execute(f"DELETE FROM {table}")
+
+              db.commit()
+              db.close()
+              print("Financial accounting reset")
+          else:
+              print("Database will be created by the bot")
+          PY
+
       - name: Install dependencies
         run: pip install -r requirements.txt
 
@@ -75,7 +99,7 @@ jobs:
           git add settings.db
 
           if ! git diff --cached --quiet; then
-            git commit -m "Update financial database"
+            git commit -m "Reset financial accounting and update database"
             git push origin HEAD:bot-data
           else
             echo "Database unchanged"
