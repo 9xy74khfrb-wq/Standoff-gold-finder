@@ -533,7 +533,8 @@ async def show_finance(message, user_id, period="all"):
         ("all", "Всё время"),
     ]
     keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton(label, callback_data=f"finperiod:{key}") for key, label in periods]
+        [InlineKeyboardButton(label, callback_data=f"finperiod:{key}") for key, label in periods],
+        [InlineKeyboardButton("➕ Повторно записать старую сделку", callback_data="finold:list")],
     ])
     labels = {"day": "за день", "week": "за неделю", "month": "за месяц", "all": "за всё время"}
     outcome_labels = {"success": "успешная", "neutral": "нейтральная", "refund": "возврат"}
@@ -578,6 +579,95 @@ async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     data = query.data or ""
 
+    # Повторная запись сделки по ранее отправленному уведомлению.
+    if data == "finold:list":
+        with db_connect() as db:
+            old_notifications = db.execute(
+                """
+                SELECT id, offer_id, action, created_at
+                FROM action_history
+                WHERE user_id=? AND action IN ('notified', 'price_changed')
+                  AND offer_id IS NOT NULL AND offer_id != ''
+                ORDER BY id DESC
+                LIMIT 20
+                """,
+                (user_id,),
+            ).fetchall()
+
+        if not old_notifications:
+            await query.answer()
+            await query.message.reply_text(
+                "Пока нет сохранённых старых уведомлений. "
+                "Объявления, по которым бот отправлял уведомления, появятся здесь.",
+                reply_markup=MAIN_MENU,
+            )
+            return
+
+        buttons = []
+        for history_id, offer_id, action_name, created_at in old_notifications:
+            label = f"Объявление {offer_id} · {created_at}"
+            if action_name == "price_changed":
+                label = f"Изменение цены · {offer_id} · {created_at}"
+            buttons.append([
+                InlineKeyboardButton(
+                    label[:60],
+                    callback_data=f"finoldpick:{history_id}",
+                )
+            ])
+        buttons.append([InlineKeyboardButton("⬅️ Назад", callback_data="finperiod:all")])
+        await query.answer()
+        await query.message.reply_text(
+            "Выбери старое уведомление, которое хочешь заново внести в финансовый учёт:",
+            reply_markup=InlineKeyboardMarkup(buttons),
+        )
+        return
+
+    if data.startswith("finoldpick:"):
+        try:
+            history_id = int(data.split(":", 1)[1])
+        except (ValueError, IndexError):
+            await query.answer("Некорректное объявление.", show_alert=True)
+            return
+
+        with db_connect() as db:
+            old = db.execute(
+                """
+                SELECT offer_id FROM action_history
+                WHERE id=? AND user_id=? AND action IN ('notified', 'price_changed')
+                """,
+                (history_id, user_id),
+            ).fetchone()
+            if not old:
+                await query.answer("Старое уведомление не найдено.", show_alert=True)
+                return
+
+            offer_id = old[0]
+            cursor = db.execute(
+                """
+                INSERT INTO finance_pending (user_id, offer_id, gold_amount)
+                VALUES (?, ?, 0)
+                """,
+                (user_id, str(offer_id)),
+            )
+            pending_id = cursor.lastrowid
+
+        keyboard = InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton("✅ Успешная", callback_data=f"finout:{pending_id}:success"),
+                InlineKeyboardButton("➖ Нейтральная", callback_data=f"finout:{pending_id}:neutral"),
+            ],
+            [InlineKeyboardButton("↩️ Возврат", callback_data=f"finout:{pending_id}:refund")],
+        ])
+        await query.answer()
+        await query.message.reply_text(
+            "♻️ <b>Повторная запись старой сделки</b>\n"
+            f"Объявление: <code>{safe(offer_id)}</code>\n\n"
+            "Выбери результат сделки:",
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+        return
+
     if data.startswith("finperiod:"):
         await query.answer()
         period = data.split(":", 1)[1]
@@ -600,6 +690,43 @@ async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("Некорректный вариант.", show_alert=True)
             return
 
+        # Нейтральная сделка и возврат сразу записываются без дополнительных вопросов.
+        if value in {"neutral", "refund"}:
+            with db_connect() as db:
+                pending = db.execute(
+                    """
+                    SELECT offer_id, gold_amount FROM finance_pending
+                    WHERE id=? AND user_id=? AND outcome IS NULL
+                    """,
+                    (pending_id, user_id),
+                ).fetchone()
+                if not pending:
+                    await query.answer("Эта анкета уже заполнена или устарела.", show_alert=True)
+                    return
+                offer_id, gold_amount = pending
+                db.execute(
+                    """
+                    INSERT INTO finance_deals
+                    (user_id, offer_id, gold_amount, outcome, commission_covered,
+                     expense, revenue, profit)
+                    VALUES (?, ?, ?, ?, 0, 0, 0, 0)
+                    """,
+                    (user_id, offer_id, gold_amount, value),
+                )
+                db.execute(
+                    "DELETE FROM finance_pending WHERE id=? AND user_id=?",
+                    (pending_id, user_id),
+                )
+            await query.answer()
+            confirmation = (
+                "↩️ Возврат записан в учёт."
+                if value == "refund"
+                else "➖ Нейтральная сделка записана в учёт."
+            )
+            await query.message.reply_text(confirmation, reply_markup=MAIN_MENU)
+            return
+
+        # Количество Gold уточняется только для успешной сделки.
         with db_connect() as db:
             updated = db.execute(
                 """
@@ -612,7 +739,7 @@ async def finance_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("Эта анкета уже заполнена или устарела.", show_alert=True)
             return
 
-        await query.answer()
+        await query.answer("Выбрана успешная сделка")
         prompt = await query.message.reply_text(
             "🪙 <b>Сколько Gold ты купил?</b>\n"
             "Введи количество вручную числом. Можно использовать дробное значение.",
@@ -697,7 +824,7 @@ async def handle_finance_gold_amount(update: Update, context: ContextTypes.DEFAU
             pending = db.execute(
                 """
                 SELECT id, offer_id, outcome FROM finance_pending
-                WHERE user_id=? AND outcome IS NOT NULL
+                WHERE user_id=? AND outcome='success'
                   AND commission_covered IS NULL
                   AND expense_prompt_message_id=?
                 """,
@@ -708,7 +835,7 @@ async def handle_finance_gold_amount(update: Update, context: ContextTypes.DEFAU
             pending = db.execute(
                 """
                 SELECT id, offer_id, outcome FROM finance_pending
-                WHERE user_id=? AND outcome IS NOT NULL
+                WHERE user_id=? AND outcome='success'
                   AND commission_covered IS NULL
                   AND expense_prompt_message_id IS NOT NULL
                 ORDER BY id DESC LIMIT 1
@@ -731,35 +858,19 @@ async def handle_finance_gold_amount(update: Update, context: ContextTypes.DEFAU
         if updated.rowcount != 1:
             return False
 
-        if outcome in {"neutral", "refund"}:
-            db.execute(
-                """
-                INSERT INTO finance_deals
-                (user_id, offer_id, gold_amount, outcome, commission_covered,
-                 expense, revenue, profit)
-                VALUES (?, ?, ?, ?, 0, 0, 0, 0)
-                """,
-                (user_id, offer_id, gold_amount, outcome),
-            )
-            db.execute(
-                "DELETE FROM finance_pending WHERE id=? AND user_id=?",
-                (pending_id, user_id),
-            )
-            confirmation = (
-                "↩️ Возврат записан в учёт."
-                if outcome == "refund"
-                else "➖ Нейтральная сделка записана в учёт."
-            )
-            await message.reply_text(confirmation, reply_markup=MAIN_MENU)
-        else:
-            keyboard = InlineKeyboardMarkup([[
-                InlineKeyboardButton("Да, продавец", callback_data=f"finfee:{pending_id}:yes"),
-                InlineKeyboardButton("Нет, сам", callback_data=f"finfee:{pending_id}:no"),
-            ]])
-            await message.reply_text(
-                "Кто оплатил комиссию FunPay?",
-                reply_markup=keyboard,
-            )
+        # Здесь обрабатывается только успешная сделка. Нейтральные сделки
+        # и возвраты сохраняются непосредственно при нажатии соответствующей кнопки.
+        if outcome != "success":
+            return False
+
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("Да, продавец", callback_data=f"finfee:{pending_id}:yes"),
+            InlineKeyboardButton("Нет, сам", callback_data=f"finfee:{pending_id}:no"),
+        ]])
+        await message.reply_text(
+            "Кто оплатил комиссию FunPay?",
+            reply_markup=keyboard,
+        )
     return True
 
 
@@ -788,7 +899,7 @@ async def handle_finance_expense(update: Update, context: ContextTypes.DEFAULT_T
                 """
                 SELECT id, offer_id, gold_amount, outcome, commission_covered
                 FROM finance_pending
-                WHERE user_id=? AND expense_prompt_message_id=?
+                WHERE user_id=? AND outcome='success' AND expense_prompt_message_id=?
                 """,
                 (user_id, message.reply_to_message.message_id),
             ).fetchone()
@@ -801,7 +912,7 @@ async def handle_finance_expense(update: Update, context: ContextTypes.DEFAULT_T
                 SELECT id, offer_id, gold_amount, outcome, commission_covered
                 FROM finance_pending
                 WHERE user_id=? AND expense_prompt_message_id IS NOT NULL
-                  AND outcome IS NOT NULL AND commission_covered IS NOT NULL
+                  AND outcome='success' AND commission_covered IS NOT NULL
                 ORDER BY id DESC LIMIT 1
                 """,
                 (user_id,),
@@ -3180,7 +3291,7 @@ def main():
     app.add_handler(
         CallbackQueryHandler(
             finance_callback,
-            pattern=r"^(finout:|finfee:|finperiod:)",
+            pattern=r"^(finout:|finfee:|finperiod:|finold:list$|finoldpick:)",
         )
     )
 
